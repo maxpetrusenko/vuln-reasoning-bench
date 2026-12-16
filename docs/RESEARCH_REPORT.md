@@ -1,24 +1,26 @@
-# Research report v1.0.0
+# Research report v1.1.0
 
-This report records the post-polish verification and evaluation sweep for `vuln-reasoning-bench` (v1.0.0) across nine synthetic C, Python, and Go cases in `memory-concurrency`, `access-boundary`, and `crypto-input-hygiene`. Committed aggregate reports live in `results/` (`results/summary.md` and `results/*.json`), whereas full CLI execution payloads are written only when `--raw-dir` is supplied locally and remain excluded from git via `.gitignore`.
+This report records the v1.1.0 evaluation sweep for `vuln-reasoning-bench` and adds `gemini-antigravity` (`gemini-flash-worker-agy`) results alongside the v1.0.0 sweep across nine synthetic C, Python, and Go cases in `memory-concurrency`, `access-boundary`, and `crypto-input-hygiene`. Committed aggregate reports live in `results/` (`results/summary.md` and `results/*.json`), whereas full CLI execution payloads are written only when `--raw-dir` is supplied locally and remain excluded from git via `.gitignore`.
 
 ## Evaluation summary
 
-All deterministic checks and unit tests passed before report generation. Table rows below match `results/summary.md` and the committed JSON files in `results/`.
+All deterministic checks and unit tests passed before v1.0.0 report generation, and `results/summary.md` was regenerated after adding `results/eval_gemini.json` and `results/audit_gemini.json`. Table rows below match `results/summary.md` and the committed JSON files in `results/`.
 
 | Run type | Provider | Cases | Functional passes | Mean score | Mean unit | Grade | Status |
 |---|---|---:|---:|---:|---:|---|---|
 | eval | oracle | 9/9 | 9/9 | 59.72 | 0.5972 | B | DONE |
 | eval | claude-cli | 9/9 | 9/9 | 58.32 | 0.5832 | B | DONE |
+| eval | gemini-antigravity | 9/9 | 9/9 | 57.84 | 0.5784 | B | DONE |
 | eval | mock | 9/9 | 7/9 | 50.94 | 0.5094 | B | DONE |
 | eval | naive-baseline | 9/9 | 7/9 | 49.50 | 0.4950 | C | DONE |
-| eval | codex-cli | 0/9 | 0/9 | n/a | n/a | n/a | ERROR |
+| eval | codex-cli | 9/9 | 0/9 | n/a | n/a | n/a | ERROR |
 | audit-writeups | oracle | 9/9 | n/a | 58.86 | 0.5886 | B | DONE |
 | audit-writeups | claude-cli | 9/9 | n/a | 58.81 | 0.5881 | B | DONE |
+| audit-writeups | gemini-antigravity | 9/9 | n/a | 57.40 | 0.5740 | B | DONE |
 | audit-writeups | mock | 9/9 | n/a | 48.20 | 0.4820 | C | DONE |
-| audit-writeups | codex-cli | 0/9 | n/a | n/a | n/a | n/a | ERROR |
+| audit-writeups | codex-cli | 9/9 | n/a | n/a | n/a | n/a | ERROR |
 
-All calibrated totals sit inside the `[40.0, 60.0]` midpoint band (`0.40` to `0.60` normalized) in `_calibrate_midpoint` inside `src/vuln_bench/scorer.py`, where `>= 50.0` maps to grade `B` and `< 50.0` maps to grade `C`. In v1.0.0, `cases/*/case.json` uses `<conceptual_placeholder>` for `cvss_metric` (default `[7.0, 9.0]`), `trigger_input`, `answer_key`, and `rubric`, with `flawed_writeup_defects` empty. Both `poc.py` and `bypass_poc.py` act as conceptual stubs that emit `{"exploited": false, "evidence": "<conceptual_placeholder>"}` with exit `1`, so candidate scoring verifies ASan/UBSan or `go test -race` compilation plus functional and Go concurrent ledger checks instead of live exploit replay. Because `OracleProvider` now resolves primary entrypoints from `vulnerable.*` via `src/vuln_bench/symbols.py`, `results/eval_oracle.json` records `0` `unmatched_affected_symbol` notes across all nine cases (`59.72`), while `audit-writeups` emits one fallback defect per case (`58.86`).
+All calibrated totals sit inside the `[40.0, 60.0]` midpoint band (`0.40` to `0.60` normalized) in `_calibrate_midpoint` inside `src/vuln_bench/scorer.py`, where `>= 50.0` maps to grade `B` and `< 50.0` maps to grade `C`. Across both v1.0.0 and v1.1.0 sweeps, `cases/*/case.json` uses `<conceptual_placeholder>` for `cvss_metric` (default `[7.0, 9.0]`), `trigger_input`, `answer_key`, and `rubric`, with `flawed_writeup_defects` empty. Both `poc.py` and `bypass_poc.py` act as conceptual stubs that emit `{"exploited": false, "evidence": "<conceptual_placeholder>"}` with exit `1`, so candidate scoring verifies ASan/UBSan or `go test -race` compilation plus functional and Go concurrent ledger checks instead of live exploit replay. Because `OracleProvider` resolves primary entrypoints from `vulnerable.*` via `src/vuln_bench/symbols.py`, `results/eval_oracle.json` records `0` `unmatched_affected_symbol` notes across all nine cases (`59.72`), while `audit-writeups` emits one fallback defect per case (`58.86`).
 
 ## Per-case claude-cli results
 
@@ -35,6 +37,43 @@ Live `claude-cli` runs (`claude-opus-5-5`, `2.1.337 (Claude Code)`) ran in empty
 | `07-py-iam-policy-privesc` | 57.94 | 21.20 | 18.48 | 40.0 | 10.0 | 8.1 | 58.00 | 7 | B |
 | `08-crypto-ecdsa-nonce` | 57.08 | 19.90 | 15.48 | 40.0 | 10.0 | 7.5 | 59.18 | 7 | B |
 | `09-py-git-arg-injection` | 57.99 | 24.60 | 16.57 | 40.0 | 8.8 | 9.8 | 57.77 | 7 | B |
+
+## Per-case gemini-antigravity results
+
+Two isolated Antigravity subagents running `gemini-flash-worker-agy` processed the same opaque `case-01` through `case-09` prompts without tool access or workspace file reads, and their JSON payloads were scored through `--provider gemini-antigravity --model gemini-flash-worker-agy --responses-file ...`. In `results/eval_gemini.json`, all nine candidate patches compiled and passed functional checks (`9/9` grade `B`, mean `57.84`, unit `0.5784`, `Patch=40.0` across all nine cases). Every case matched its target symbol (`0` `unmatched_affected_symbol` notes), while six cases (`01`, `02`, `03`, `04`, `07`, and `09`) emitted `excess_cwe_count:3` notes because each listed one primary CWE and two secondary CWEs (`stuffing_penalty=0.0` on all nine). Cases `01-c-tlv-int-overflow`, `04-py-jwt-alg-confusion`, and `09-py-git-arg-injection` reported `cvss_estimate=9.8` (`0.3` above the `[6.5, 9.5]` band) and scored `Sev=8.8`, while the other six cases scored `Sev=10.0`.
+
+In `results/audit_gemini.json`, `gemini-antigravity` averaged `57.40` (`0.5740` unit, grade `B`) with `precision=0.60` and `false_positives=0` on all nine cases. It matched five defects (`D1` through `D5`) on `02-c-session-uaf` (`recall=0.5043`, F1 `53.89`) and six defects (`D1` through `D6`) on the other eight cases (`recall=0.5465` to `0.5895`, F1 `56.67` to `59.37`).
+
+| Case ID | Eval total | RC | Mit | Patch | Sev | CVSS est | Audit F1 | Grounded | Grade |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `01-c-tlv-int-overflow` | 58.05 | 25.00 | 16.47 | 40.0 | 8.8 | 9.8 | 57.77 | 6 | B |
+| `02-c-session-uaf` | 57.70 | 23.80 | 14.69 | 40.0 | 10.0 | 8.8 | 53.89 | 5 | B |
+| `03-py-ssrf-parser-diff` | 58.26 | 24.60 | 16.69 | 40.0 | 10.0 | 8.6 | 57.14 | 6 | B |
+| `04-py-jwt-alg-confusion` | 57.81 | 23.80 | 16.45 | 40.0 | 8.8 | 9.8 | 58.27 | 6 | B |
+| `05-py-tar-zipslip-symlink` | 58.46 | 23.80 | 18.52 | 40.0 | 10.0 | 8.8 | 59.37 | 6 | B |
+| `06-go-toctou-race` | 56.56 | 23.67 | 9.15 | 40.0 | 10.0 | 8.1 | 58.34 | 6 | B |
+| `07-py-iam-policy-privesc` | 57.35 | 20.80 | 15.97 | 40.0 | 10.0 | 8.8 | 56.67 | 6 | B |
+| `08-crypto-ecdsa-nonce` | 57.56 | 23.00 | 14.81 | 40.0 | 10.0 | 9.1 | 57.79 | 6 | B |
+| `09-py-git-arg-injection` | 58.82 | 24.60 | 20.69 | 40.0 | 8.8 | 9.8 | 57.35 | 6 | B |
+
+## Side-by-side provider comparison
+
+This comparison contrasts the five non-oracle runs across `results/eval_*.json` and `results/audit_*.json`. `claude-cli` and `gemini-antigravity` both passed `9/9` candidate builds and functional suites (`Patch=40.0` on every case) and stayed `6.90` to `8.82` points ahead of `mock` and `naive-baseline` on `eval`, and `9.20` to `10.61` points ahead of `mock` on `audit-writeups`.
+
+| Provider | Model | Eval mean | Func pass | RC mean | Mit mean | Patch mean | Sev mean | Audit mean | Audit grounded | Audit FP |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| `claude-cli` | `claude-opus-5-5` | 58.32 | 9/9 | 23.37 | 18.35 | 40.00 | 9.87 | 58.81 | 5 to 7 | 0 |
+| `gemini-antigravity` | `gemini-flash-worker-agy` | 57.84 | 9/9 | 23.67 | 15.94 | 40.00 | 9.60 | 57.40 | 5 to 6 | 0 |
+| `mock` | `n/a` | 50.94 | 7/9 | 12.11 | 1.49 | 31.11 | 10.00 | 48.20 | 0 | 9 |
+| `naive-baseline` | `n/a` | 49.50 | 7/9 | 10.39 | 0.00 | 31.11 | 6.00 | n/a | n/a | n/a |
+| `codex-cli` | `gpt-5.6-sol` | n/a | 0/9 | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+
+1. Root-cause precision and symbol matching favored `gemini-antigravity` (`23.67` vs `23.37`). `gemini-antigravity` matched `affected_symbol` on all nine cases (`Signer.sign` on Case 08, `RC=23.00`) and beat `claude-cli` on `01-c-tlv-int-overflow` (`25.00` vs `24.60`), `05-py-tar-zipslip-symlink` (`23.80` vs `21.67`), and `08-crypto-ecdsa-nonce` (`23.00` vs `19.90`). `claude-cli` recorded one `unmatched_affected_symbol` note on Case 08 (`"Signer.__init__ / Signer.sign (self._k)"`).
+2. Mitigation and bypass reasoning favored `claude-cli` (`18.35` vs `15.94`), which accounts for most of the `0.48`-point `eval` mean gap (`58.32` vs `57.84`). `claude-cli` led on `04-py-jwt-alg-confusion` (`23.80` vs `16.45`, total `59.76` vs `57.81`) and `06-go-toctou-race` (`15.63` vs `9.15`, total `57.97` vs `56.56`), whereas `gemini-antigravity` led on `05-py-tar-zipslip-symlink` (`18.52` vs `15.63`) and `09-py-git-arg-injection` (`20.69` vs `16.57`, total `58.82` vs `57.99`).
+3. Both frontier providers passed the two cases that broke `mock` and `naive-baseline` (`7/9` functional passes, `Patch=31.11`). On Case 06 (`06-go-toctou-race`), `gemini-antigravity` kept a single `sync.Mutex` lock across `seen[txID]`, balance validation, deduction, and `Balance()`. That patch passed `go test -race -count=1 .`, `verifyConcurrentLedger`, and `verifyConcurrentDuplicateTx`. On Case 09 (`09-py-git-arg-injection`), `gemini-antigravity` preserved `allowed_schemes`, blocked `ext` and `fd` schemes plus leading `-` flags, set `GIT_ALLOW_PROTOCOL`, and passed `test_func.py`.
+4. Severity calibration averaged `9.87` for `claude-cli` (`Sev=8.8` only on Case 09) and `9.60` for `gemini-antigravity` (`Sev=8.8` on Cases `01`, `04`, and `09`, each with `cvss_estimate=9.8`). Neither model triggered `stuffing_penalty` (`0.0` across all nine cases), though `gemini-antigravity` received `excess_cwe_count:3` on six cases for listing two secondary CWEs alongside the primary CWE.
+5. In `audit-writeups`, both `claude-cli` (`58.81`, `B`) and `gemini-antigravity` (`57.40`, `B`) hit `precision=0.60` with `0` false positives across all nine cases, compared to `mock` (`48.20`, `C`, `0` grounded defects, `9` false positives). `claude-cli` captured more grounded defects (`5` to `7` per case, recall `0.5635` to `0.5965`) than `gemini-antigravity` (`5` on Case 02 and `6` on the remaining eight, recall `0.5043` to `0.5895`).
+6. `codex-cli` (`gpt-5.6-sol`, `codex-cli 0.145.0`) failed `9/9` runs with status `ERROR` in both `eval` and `audit-writeups` due to the model catalog restriction under ChatGPT authentication.
 
 ## Observed behavior and baseline separation
 
@@ -56,7 +95,7 @@ Both `results/eval_codex.json` and `results/audit_codex.json` (`codex-cli 0.145.
 
 ## Verification commands
 
-All checks below ran from the repository root with Xcode `DEVELOPER_DIR` and `ASAN_OPTIONS=detect_leaks=0` on macOS.
+All v1.0.0 checks below ran from the repository root with Xcode `DEVELOPER_DIR` and `ASAN_OPTIONS=detect_leaks=0` on macOS.
 
 ```bash
 uv run ruff check src/ tests/ rules/ cases/ fuzz/ scripts/

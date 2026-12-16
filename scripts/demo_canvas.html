@@ -1,0 +1,1562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=1280, height=800, initial-scale=1.0" />
+  <title>vuln-reasoning-bench Swarm Verification</title>
+  <style>
+    :root {
+      --bg-paper: #FAF9F5;
+      --bg-ruler: #F3F1EA;
+      --bg-card: #FFFFFF;
+      --bg-subtle: #F6F4EE;
+      --border-hairline: #E5E3DC;
+      --border-strong: #D4D1C7;
+      --ink-primary: #141413;
+      --ink-secondary: #5C5952;
+      --ink-muted: #8C887E;
+      --claude: #D97757;
+      --claude-soft: #FDF3EF;
+      --claude-border: #EFC6B8;
+      --gemini: #3B6EA5;
+      --gemini-soft: #F0F5FA;
+      --gemini-border: #B8CDE2;
+      --naive: #C93B3B;
+      --naive-soft: #FFF5F5;
+      --naive-border: #E8A5A5;
+      --pass-ink: #2A7B56;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+      --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Monaco, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 1280px;
+      height: 800px;
+      overflow: hidden;
+      background-color: var(--bg-paper);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    .stage {
+      position: relative;
+      width: 1280px;
+      height: 800px;
+      background-color: var(--bg-paper);
+      background-image: radial-gradient(circle, #D8D4C8 1px, transparent 1px);
+      background-size: 24px 24px;
+      background-position: 24px 24px;
+    }
+
+    .ruler-corner {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 24px;
+      height: 24px;
+      background: var(--bg-ruler);
+      border-right: 1px solid var(--border-strong);
+      border-bottom: 1px solid var(--border-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 8px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      z-index: 30;
+    }
+
+    .ruler-top {
+      position: absolute;
+      top: 0;
+      left: 24px;
+      width: 1256px;
+      height: 24px;
+      background: var(--bg-ruler);
+      border-bottom: 1px solid var(--border-strong);
+      overflow: hidden;
+      z-index: 25;
+    }
+
+    .ruler-left {
+      position: absolute;
+      top: 24px;
+      left: 0;
+      width: 24px;
+      height: 776px;
+      background: var(--bg-ruler);
+      border-right: 1px solid var(--border-strong);
+      overflow: hidden;
+      z-index: 25;
+    }
+
+    .ruler-svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .workspace {
+      position: absolute;
+      top: 24px;
+      left: 24px;
+      width: 1256px;
+      height: 776px;
+      padding: 10px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 10;
+    }
+
+    .topbar {
+      height: 58px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      padding: 0 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 1px 2px rgba(20, 20, 19, 0.03);
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 246px;
+    }
+
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand-title-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .brand-title {
+      font-size: 14.5px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      color: var(--ink-primary);
+    }
+
+    .version-chip {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 4px;
+      padding: 1px 5px;
+    }
+
+    .brand-sub {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--ink-muted);
+    }
+
+    .model-pills {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .model-pill {
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 7px;
+      background: var(--bg-paper);
+      border: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.5px;
+    }
+
+    .model-pill.is-error {
+      background: #FDF5F5;
+      border-color: #E7C8C8;
+    }
+
+    .model-pill.is-active-claude {
+      background: var(--claude-soft);
+      border-color: var(--claude-border);
+    }
+
+    .model-pill.is-active-gemini {
+      background: var(--gemini-soft);
+      border-color: var(--gemini-border);
+    }
+
+    .model-pill.is-active-naive-fail {
+      background: var(--naive-soft);
+      border-color: var(--naive-border);
+    }
+
+    .swatch-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .pill-name {
+      font-weight: 550;
+      color: var(--ink-primary);
+      white-space: nowrap;
+    }
+
+    .pill-val {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-primary);
+      white-space: nowrap;
+    }
+
+    .pill-val.is-error-text {
+      color: #A82424;
+    }
+
+    .ticker-box {
+      width: 146px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .ticker-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+
+    .ticker-label {
+      color: var(--ink-muted);
+      letter-spacing: 0.04em;
+    }
+
+    .ticker-num {
+      font-weight: 700;
+      color: var(--ink-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ticker-track {
+      width: 100%;
+      height: 5px;
+      background: #EAE7DF;
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .ticker-fill {
+      width: 0%;
+      height: 100%;
+      background: var(--ink-primary);
+      border-radius: 3px;
+    }
+
+    .case-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 12px;
+      height: 496px;
+      flex-shrink: 0;
+    }
+
+    .case-card {
+      position: relative;
+      background: var(--bg-card);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      padding: 9px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 1px 2px rgba(20, 20, 19, 0.025);
+      overflow: hidden;
+    }
+
+    .case-card.is-fault {
+      background: var(--naive-soft);
+      border: 2px solid var(--naive);
+      padding: 8px 11px;
+    }
+
+    .case-card.is-fault-flash {
+      box-shadow: 0 0 0 3px rgba(201, 59, 59, 0.22);
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      height: 19px;
+    }
+
+    .card-title-group {
+      display: flex;
+      align-items: baseline;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      color: var(--ink-primary);
+      white-space: nowrap;
+    }
+
+    .card-cwe {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    .check-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 550;
+      color: var(--ink-secondary);
+      background: var(--bg-subtle);
+      border: 1px solid #DFDDD4;
+      border-radius: 4px;
+      padding: 1px 6px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .card-sub {
+      font-size: 11px;
+      color: var(--ink-secondary);
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+      margin-bottom: 3px;
+    }
+
+    .model-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .model-row {
+      height: 18px;
+      display: grid;
+      grid-template-columns: 64px 1fr 48px 50px;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .row-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 550;
+      color: var(--ink-primary);
+    }
+
+    .row-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .row-bar-track {
+      height: 4px;
+      background: #EEECE4;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .row-bar-fill {
+      width: 0%;
+      height: 100%;
+      border-radius: 2px;
+    }
+
+    .row-score {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      color: var(--ink-muted);
+    }
+
+    .row-score.is-done {
+      color: var(--ink-primary);
+    }
+
+    .row-score.is-fail {
+      color: #A82424;
+      font-weight: 700;
+    }
+
+    .row-state {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      text-align: right;
+      color: var(--ink-muted);
+    }
+
+    .row-state.is-pass {
+      color: var(--pass-ink);
+    }
+
+    .row-state.is-naive-ok {
+      color: var(--ink-secondary);
+    }
+
+    .row-state.is-fail {
+      color: #A82424;
+      font-weight: 700;
+    }
+
+    .card-trace {
+      height: 23px;
+      margin-top: 4px;
+      padding: 0 8px;
+      border-radius: 5px;
+      background: #F8F7F2;
+      border: 1px solid #ECEAE3;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .card-trace.is-verified {
+      color: var(--ink-secondary);
+      background: #F5F4EE;
+    }
+
+    .card-trace.is-fault-trace {
+      background: #FCEAEA;
+      border-color: #E39F9F;
+      color: #9E1F1F;
+      font-weight: 650;
+    }
+
+    .telemetry-dock {
+      height: 138px;
+      display: grid;
+      grid-template-columns: 1fr 424px;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .dock-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 1px 2px rgba(20, 20, 19, 0.025);
+    }
+
+    .dock-head {
+      height: 26px;
+      padding: 0 12px;
+      background: #FAF9F5;
+      border-bottom: 1px solid #ECEAE3;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      flex-shrink: 0;
+    }
+
+    .dock-title {
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--ink-secondary);
+    }
+
+    .dock-meta {
+      color: var(--ink-muted);
+    }
+
+    .trace-body {
+      padding: 5px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 20px;
+      overflow: hidden;
+    }
+
+    .trace-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--ink-secondary);
+    }
+
+    .trace-ts {
+      color: var(--ink-muted);
+      width: 38px;
+      flex-shrink: 0;
+    }
+
+    .trace-agent {
+      font-weight: 700;
+      width: 58px;
+      flex-shrink: 0;
+    }
+
+    .trace-agent.claude { color: var(--claude); }
+    .trace-agent.gemini { color: var(--gemini); }
+    .trace-agent.naive { color: var(--naive); }
+    .trace-agent.codex { color: #8A867E; }
+    .trace-agent.swarm { color: var(--ink-primary); }
+
+    .trace-msg {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .trace-msg.is-fail {
+      color: #A82424;
+      font-weight: 600;
+    }
+
+    .trace-msg.is-summary {
+      color: var(--ink-primary);
+      font-weight: 650;
+    }
+
+    .summary-body {
+      padding: 4px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+
+    .summary-row {
+      height: 20px;
+      display: grid;
+      grid-template-columns: 14px 106px 56px 42px 1fr;
+      align-items: center;
+      gap: 6px;
+      padding: 0 5px;
+      border-radius: 4px;
+    }
+
+    .summary-row.is-highlight {
+      background: #F6F4EE;
+    }
+
+    .summary-row.is-fail-row {
+      background: #FDF2F2;
+    }
+
+    .sum-name {
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .sum-score {
+      text-align: right;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-primary);
+    }
+
+    .sum-score.is-error {
+      color: #A82424;
+    }
+
+    .sum-pass {
+      text-align: right;
+      color: var(--ink-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sum-note {
+      text-align: right;
+      color: var(--ink-muted);
+      font-size: 10px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sum-note.is-fail {
+      color: #A82424;
+      font-weight: 650;
+    }
+
+    .summary-strip {
+      height: 34px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-secondary);
+      flex-shrink: 0;
+    }
+
+    .summary-strip.is-complete {
+      border-color: var(--border-strong);
+      background: #FFFFFF;
+      color: var(--ink-primary);
+    }
+
+    .strip-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .strip-kicker {
+      font-weight: 700;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+    }
+
+    .strip-line {
+      font-weight: 600;
+      color: var(--ink-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .strip-dock-bay {
+      width: 312px;
+      height: 100%;
+    }
+
+    .overlay-svg {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1280px;
+      height: 800px;
+      pointer-events: none;
+      z-index: 40;
+    }
+
+    .cursor-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1280px;
+      height: 800px;
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    .swarm-cursor {
+      position: absolute;
+      top: 0;
+      left: 0;
+      will-change: transform;
+    }
+
+    .cursor-badge {
+      position: absolute;
+      top: 17px;
+      left: 14px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-family: var(--font-sans);
+      font-size: 10.5px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+      color: #FFFFFF;
+      white-space: nowrap;
+      box-shadow: 0 1px 0 rgba(20, 20, 19, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+    }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="ruler-corner">px</div>
+    <div class="ruler-top"><svg class="ruler-svg" id="ruler-top-svg" viewBox="0 0 1256 24"></svg></div>
+    <div class="ruler-left"><svg class="ruler-svg" id="ruler-left-svg" viewBox="0 0 24 776"></svg></div>
+
+    <div class="workspace">
+      <header class="topbar" id="topbar">
+        <div class="brand">
+          <svg class="brand-mark" viewBox="0 0 26 26" fill="none">
+            <rect x="1.5" y="1.5" width="23" height="23" rx="5" fill="#FAF9F5" stroke="#141413" stroke-width="1.4"/>
+            <path d="M6 13H20M13 6V20" stroke="#D4D1C7" stroke-width="1"/>
+            <rect x="7" y="7" width="6" height="6" stroke="#141413" stroke-width="1.3" fill="#FFFFFF"/>
+            <circle cx="17.5" cy="17.5" r="3" fill="#D97757"/>
+            <rect x="14.5" y="7" width="5" height="5" fill="#3B6EA5"/>
+          </svg>
+          <div class="brand-text">
+            <div class="brand-title-row">
+              <span class="brand-title">vuln-reasoning-bench</span>
+              <span class="version-chip" id="version-chip">v1.1.0</span>
+            </div>
+            <div class="brand-sub">9 cases · C / Python / Go · Eval + Audit</div>
+          </div>
+        </div>
+
+        <div class="model-pills">
+          <div class="model-pill" id="pill-claude">
+            <span class="swatch-dot" style="background:#D97757"></span>
+            <span class="pill-name">Claude Opus 5.5:</span>
+            <span class="pill-val" id="pill-val-claude">--</span>
+          </div>
+          <div class="model-pill" id="pill-gemini">
+            <span class="swatch-dot" style="background:#3B6EA5"></span>
+            <span class="pill-name" id="pill-name-gemini">Gemini worker:</span>
+            <span class="pill-val" id="pill-val-gemini">--</span>
+          </div>
+          <div class="model-pill" id="pill-naive">
+            <span class="swatch-dot" style="background:#C93B3B"></span>
+            <span class="pill-name">Naive:</span>
+            <span class="pill-val" id="pill-val-naive">--</span>
+          </div>
+          <div class="model-pill is-error" id="pill-codex">
+            <span class="swatch-dot" style="background:#A82424"></span>
+            <span class="pill-name">Codex CLI:</span>
+            <span class="pill-val is-error-text" id="pill-val-codex">ERROR</span>
+          </div>
+        </div>
+
+        <div class="ticker-box">
+          <div class="ticker-top">
+            <span class="ticker-label">CHECKS</span>
+            <span class="ticker-num" id="ticker-num">00/27</span>
+          </div>
+          <div class="ticker-track">
+            <div class="ticker-fill" id="ticker-fill"></div>
+          </div>
+        </div>
+      </header>
+
+      <main class="case-grid" id="case-grid"></main>
+
+      <section class="telemetry-dock">
+        <div class="dock-panel">
+          <div class="dock-head">
+            <span class="dock-title">VERIFICATION TRACE</span>
+            <span class="dock-meta" id="trace-meta">ASan+UBSan · go test -race · py_compile</span>
+          </div>
+          <div class="trace-body" id="trace-body"></div>
+        </div>
+
+        <div class="dock-panel" id="summary-panel">
+          <div class="dock-head">
+            <span class="dock-title">SIDE-BY-SIDE SUMMARY</span>
+            <span class="dock-meta">Eval · Pass · Audit</span>
+          </div>
+          <div class="summary-body" id="summary-body"></div>
+        </div>
+      </section>
+
+      <footer class="summary-strip" id="summary-strip">
+        <div class="strip-left">
+          <span class="strip-kicker" id="strip-kicker">RESULTS REPLAY</span>
+          <span class="strip-line" id="strip-line">replaying saved compilation and invariant verification runs across 9 cases...</span>
+        </div>
+        <div class="strip-dock-bay"></div>
+      </footer>
+    </div>
+
+    <svg class="overlay-svg" id="overlay-svg" viewBox="0 0 1280 800"></svg>
+
+    <div class="cursor-layer" id="cursor-layer">
+      <div class="swarm-cursor" id="cursor-claude">
+        <svg width="22" height="26" viewBox="0 0 22 26">
+          <path d="M3.5 3.5L18.5 14L11.7 15.3L8.7 22L3.5 3.5Z" fill="rgba(20,20,19,0.16)"/>
+          <path d="M2 2L17 12.5L10.2 13.8L7.2 20.5L2 2Z" fill="#D97757" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/>
+        </svg>
+        <div class="cursor-badge" style="background:#D97757">Claude 5.5</div>
+      </div>
+
+      <div class="swarm-cursor" id="cursor-gemini">
+        <svg width="22" height="26" viewBox="0 0 22 26">
+          <path d="M3.5 3.5L18.5 14L11.7 15.3L8.7 22L3.5 3.5Z" fill="rgba(20,20,19,0.16)"/>
+          <path d="M2 2L17 12.5L10.2 13.8L7.2 20.5L2 2Z" fill="#3B6EA5" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/>
+        </svg>
+        <div class="cursor-badge" id="cursor-badge-gemini" style="background:#3B6EA5">Gemini worker</div>
+      </div>
+
+      <div class="swarm-cursor" id="cursor-naive">
+        <svg width="22" height="26" viewBox="0 0 22 26">
+          <path d="M3.5 3.5L18.5 14L11.7 15.3L8.7 22L3.5 3.5Z" fill="rgba(20,20,19,0.16)"/>
+          <path d="M2 2L17 12.5L10.2 13.8L7.2 20.5L2 2Z" fill="#C93B3B" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/>
+        </svg>
+        <div class="cursor-badge" style="background:#C93B3B">Naive</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const TOTAL_DURATION = 11.5;
+      const SWEEP_END = 9.0;
+
+      function getData() {
+        if (!window.__VRB_DATA__) {
+          throw new Error("window.__VRB_DATA__ was not injected by render_demo.py");
+        }
+        return window.__VRB_DATA__;
+      }
+
+      const data = getData();
+      const cases = data.cases;
+      const providers = data.providers;
+      const geminiLabel = (providers.gemini && providers.gemini.label) || "Gemini worker";
+      const geminiShort = (providers.gemini && providers.gemini.short) || geminiLabel;
+
+      const AGENT_META = {
+        claude: { color: "#D97757", label: "Claude 5.5", pillId: "pill-claude", pillValId: "pill-val-claude" },
+        gemini: { color: "#3B6EA5", label: geminiShort, pillId: "pill-gemini", pillValId: "pill-val-gemini" },
+        naive: { color: "#C93B3B", label: "Naive", pillId: "pill-naive", pillValId: "pill-val-naive" }
+      };
+
+      document.getElementById("version-chip").textContent = data.version || "v1.1.0";
+      document.getElementById("pill-name-gemini").textContent = `${geminiLabel}:`;
+      document.getElementById("cursor-badge-gemini").textContent = geminiShort;
+
+      const summaryString = [
+        `Claude ${providers.claude.mean.toFixed(2)}`,
+        `Gemini ${providers.gemini.mean.toFixed(2)}`,
+        `Mock ${providers.mock.mean.toFixed(2)}`,
+        `Naive ${providers.naive.mean.toFixed(2)}`,
+        `Codex ${providers.codex.status}`
+      ].join(" | ");
+
+      const topRulerSvg = document.getElementById("ruler-top-svg");
+      const leftRulerSvg = document.getElementById("ruler-left-svg");
+      const SVG_NS = "http://www.w3.org/2000/svg";
+
+      function createSvgEl(tag, attrs) {
+        const el = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          el.setAttribute(k, String(v));
+        }
+        return el;
+      }
+
+      function initRulers() {
+        for (let x = 0; x <= 1256; x += 12) {
+          const isMajor = x % 96 === 0;
+          const isMed = x % 48 === 0;
+          const tickH = isMajor ? 11 : isMed ? 7 : 4;
+          topRulerSvg.appendChild(createSvgEl("line", {
+            x1: x + 0.5, y1: 24 - tickH, x2: x + 0.5, y2: 24,
+            stroke: isMajor ? "#8C887E" : "#C6C2B7", "stroke-width": 1
+          }));
+          if (isMajor && x > 0 && x < 1230) {
+            const lbl = createSvgEl("text", {
+              x: x + 3, y: 10, fill: "#7C786E",
+              "font-family": "SF Mono, Menlo, monospace", "font-size": 8.5
+            });
+            lbl.textContent = String(x);
+            topRulerSvg.appendChild(lbl);
+          }
+        }
+
+        for (let y = 0; y <= 776; y += 12) {
+          const isMajor = y % 96 === 0;
+          const isMed = y % 48 === 0;
+          const tickW = isMajor ? 11 : isMed ? 7 : 4;
+          leftRulerSvg.appendChild(createSvgEl("line", {
+            x1: 24 - tickW, y1: y + 0.5, x2: 24, y2: y + 0.5,
+            stroke: isMajor ? "#8C887E" : "#C6C2B7", "stroke-width": 1
+          }));
+          if (isMajor && y > 0 && y < 750) {
+            const lbl = createSvgEl("text", {
+              x: 10, y: y + 3, fill: "#7C786E",
+              "font-family": "SF Mono, Menlo, monospace", "font-size": 8.5,
+              transform: `rotate(-90 10 ${y + 3})`
+            });
+            lbl.textContent = String(y);
+            leftRulerSvg.appendChild(lbl);
+          }
+        }
+      }
+
+      initRulers();
+
+      const topBands = {};
+      const leftBands = {};
+      const topNeedles = {};
+      const leftNeedles = {};
+      for (const agent of ["claude", "gemini", "naive"]) {
+        const c = AGENT_META[agent].color;
+        topBands[agent] = createSvgEl("rect", { x: 0, y: 0, width: 0, height: 24, fill: c, "fill-opacity": "0.14" });
+        topNeedles[agent] = createSvgEl("rect", { x: -10, y: 14, width: 2, height: 10, fill: c });
+        leftBands[agent] = createSvgEl("rect", { x: 0, y: 0, width: 24, height: 0, fill: c, "fill-opacity": "0.14" });
+        leftNeedles[agent] = createSvgEl("rect", { x: 14, y: -10, width: 10, height: 2, fill: c });
+        topRulerSvg.appendChild(topBands[agent]);
+        topRulerSvg.appendChild(topNeedles[agent]);
+        leftRulerSvg.appendChild(leftBands[agent]);
+        leftRulerSvg.appendChild(leftNeedles[agent]);
+      }
+
+      const gridEl = document.getElementById("case-grid");
+      const cardEls = [];
+      const rowRefs = [];
+
+      cases.forEach((c, idx) => {
+        const card = document.createElement("article");
+        card.className = "case-card";
+        card.id = `card-${idx}`;
+
+        card.innerHTML = `
+          <div>
+            <div class="card-head">
+              <div class="card-title-group">
+                <span class="card-title">${c.short_label}</span>
+                <span class="card-cwe">${c.cwe}</span>
+              </div>
+              <span class="check-tag">${c.check_tag}</span>
+            </div>
+            <div class="card-sub">${c.subtitle}</div>
+          </div>
+          <div class="model-rows">
+            ${["claude", "gemini", "naive"].map((agent) => `
+              <div class="model-row">
+                <div class="row-label">
+                  <span class="row-dot" style="background:${AGENT_META[agent].color}"></span>
+                  <span>${agent === "claude" ? "Claude" : agent === "gemini" ? "Gemini" : "Naive"}</span>
+                </div>
+                <div class="row-bar-track">
+                  <div class="row-bar-fill" id="bar-${idx}-${agent}" style="background:${AGENT_META[agent].color}"></div>
+                </div>
+                <div class="row-score" id="score-${idx}-${agent}">--</div>
+                <div class="row-state" id="state-${idx}-${agent}">queue</div>
+              </div>
+            `).join("")}
+          </div>
+          <div class="card-trace" id="trace-${idx}">
+            <span>awaiting swarm verification</span>
+            <span>${c.check_tag}</span>
+          </div>
+        `;
+        gridEl.appendChild(card);
+        cardEls.push(card);
+        rowRefs.push({
+          claude: {
+            bar: document.getElementById(`bar-${idx}-claude`),
+            score: document.getElementById(`score-${idx}-claude`),
+            state: document.getElementById(`state-${idx}-claude`)
+          },
+          gemini: {
+            bar: document.getElementById(`bar-${idx}-gemini`),
+            score: document.getElementById(`score-${idx}-gemini`),
+            state: document.getElementById(`state-${idx}-gemini`)
+          },
+          naive: {
+            bar: document.getElementById(`bar-${idx}-naive`),
+            score: document.getElementById(`score-${idx}-naive`),
+            state: document.getElementById(`state-${idx}-naive`)
+          },
+          trace: document.getElementById(`trace-${idx}`)
+        });
+      });
+
+      const summaryBody = document.getElementById("summary-body");
+      const summaryRows = [
+        { key: "claude", color: "#D97757", name: "Claude 5.5", initNote: "pending" },
+        { key: "gemini", color: "#3B6EA5", name: geminiLabel, initNote: "pending" },
+        { key: "mock", color: "#8C887E", name: "Mock", initNote: "baseline" },
+        { key: "naive", color: "#C93B3B", name: "Naive", initNote: "pending" },
+        { key: "codex", color: "#A82424", name: "Codex CLI", initNote: "400 catalog" }
+      ];
+
+      const sumEls = {};
+      summaryRows.forEach((r) => {
+        const div = document.createElement("div");
+        div.className = "summary-row";
+        div.innerHTML = `
+          <span class="row-dot" style="background:${r.color}"></span>
+          <span class="sum-name">${r.name}</span>
+          <span class="sum-score" id="sum-score-${r.key}">--</span>
+          <span class="sum-pass" id="sum-pass-${r.key}">0/9</span>
+          <span class="sum-note" id="sum-note-${r.key}">${r.initNote}</span>
+        `;
+        summaryBody.appendChild(div);
+        sumEls[r.key] = {
+          row: div,
+          score: document.getElementById(`sum-score-${r.key}`),
+          pass: document.getElementById(`sum-pass-${r.key}`),
+          note: document.getElementById(`sum-note-${r.key}`)
+        };
+      });
+
+      const codexP = providers.codex;
+      sumEls.codex.score.textContent = codexP.status;
+      sumEls.codex.score.classList.add("is-error");
+      sumEls.codex.pass.textContent = `${codexP.passes}/${codexP.total}`;
+      sumEls.codex.note.textContent = "400 catalog";
+      sumEls.codex.note.classList.add("is-fail");
+
+      const cardRects = cardEls.map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          left: r.left,
+          top: r.top,
+          width: r.width,
+          height: r.height,
+          cx: r.left + r.width * 0.5,
+          cy: r.top + r.height * 0.5
+        };
+      });
+
+      const summaryStripRect = document.getElementById("summary-strip").getBoundingClientRect();
+
+      const overlaySvg = document.getElementById("overlay-svg");
+      const selectionFrames = {};
+      for (const agent of ["claude", "gemini", "naive"]) {
+        const c = AGENT_META[agent].color;
+        const g = createSvgEl("g", { opacity: "0" });
+        const box = createSvgEl("rect", {
+          x: 0, y: 0, width: 100, height: 100, rx: 10,
+          fill: "none", stroke: c, "stroke-width": "1.6"
+        });
+        const handles = [0, 1, 2, 3].map(() =>
+          createSvgEl("rect", {
+            x: 0, y: 0, width: 6, height: 6, fill: "#FFFFFF", stroke: c, "stroke-width": "1.5"
+          })
+        );
+        const tagBg = createSvgEl("rect", { x: 0, y: 0, width: 64, height: 15, rx: 3, fill: c });
+        const tagText = createSvgEl("text", {
+          x: 0, y: 0, fill: "#FFFFFF",
+          "font-family": "SF Mono, Menlo, monospace", "font-size": 9, "font-weight": 600
+        });
+        g.appendChild(box);
+        handles.forEach((h) => g.appendChild(h));
+        g.appendChild(tagBg);
+        g.appendChild(tagText);
+        overlaySvg.appendChild(g);
+        selectionFrames[agent] = { g, box, handles, tagBg, tagText };
+      }
+
+      function updateSelectionFrame(agent, rect, opacity, sizeOverride) {
+        const sf = selectionFrames[agent];
+        sf.g.setAttribute("opacity", opacity.toFixed(3));
+        if (opacity <= 0.01 || !rect) return;
+        const x = rect.left;
+        const y = rect.top;
+        const w = rect.width;
+        const h = rect.height;
+        sf.box.setAttribute("x", x);
+        sf.box.setAttribute("y", y);
+        sf.box.setAttribute("width", w);
+        sf.box.setAttribute("height", h);
+
+        const coords = [
+          [x - 3, y - 3],
+          [x + w - 3, y - 3],
+          [x - 3, y + h - 3],
+          [x + w - 3, y + h - 3]
+        ];
+        coords.forEach(([hx, hy], i) => {
+          sf.handles[i].setAttribute("x", hx);
+          sf.handles[i].setAttribute("y", hy);
+        });
+
+        const label = sizeOverride || `${Math.round(w)} x ${Math.round(h)}`;
+        const tagW = label.length * 5.8 + 10;
+        const tagX = x + w - tagW - 8;
+        const tagY = y - 17;
+        sf.tagBg.setAttribute("x", tagX);
+        sf.tagBg.setAttribute("y", tagY);
+        sf.tagBg.setAttribute("width", tagW);
+        sf.tagText.setAttribute("x", tagX + 5);
+        sf.tagText.setAttribute("y", tagY + 10.5);
+        sf.tagText.textContent = label;
+      }
+
+      const ripples = [];
+      function spawnRipple(x, y, color, bornAt) {
+        const circle = createSvgEl("circle", {
+          cx: x, cy: y, r: 4, fill: "none", stroke: color, "stroke-width": 2, opacity: 0.7
+        });
+        overlaySvg.appendChild(circle);
+        ripples.push({ circle, bornAt });
+      }
+
+      function updateRipples(t) {
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          const rp = ripples[i];
+          const age = t - rp.bornAt;
+          if (age >= 0.45) {
+            rp.circle.remove();
+            ripples.splice(i, 1);
+          } else {
+            const p = age / 0.45;
+            const ease = 1 - Math.pow(1 - p, 2);
+            rp.circle.setAttribute("r", (4 + 22 * ease).toFixed(1));
+            rp.circle.setAttribute("opacity", (0.72 * (1 - p)).toFixed(3));
+          }
+        }
+      }
+
+      function buildSchedule(order, startT, endT, offsetX, offsetY, restPos, arcSign) {
+        const steps = [];
+        const stepDur = (endT - startT) / order.length;
+        order.forEach((caseIdx, i) => {
+          const s = startT + i * stepDur;
+          const e = s + stepDur;
+          const r = cardRects[caseIdx];
+          steps.push({
+            caseIdx,
+            start: s,
+            arrive: s + stepDur * 0.46,
+            end: e,
+            targetX: r.left + r.width * offsetX,
+            targetY: r.top + r.height * offsetY,
+            clicked: false,
+            completed: false
+          });
+        });
+        return { steps, restPos, arcSign, startX: restPos.x, startY: restPos.y };
+      }
+
+      const claudeOrder = [0, 1, 2, 3, 4, 5, 6, 8, 7];
+      const geminiOrder = [2, 5, 8, 1, 4, 7, 0, 3, 6];
+      const naiveOrder  = [0, 3, 6, 1, 7, 2, 5, 4, 8];
+
+      const bayTopY = summaryStripRect.top + 5;
+      const schedules = {
+        claude: buildSchedule(
+          claudeOrder, 0.20, 7.85, 0.30, 0.42,
+          { x: summaryStripRect.right - 300, y: bayTopY },
+          -1
+        ),
+        gemini: buildSchedule(
+          geminiOrder, 0.30, 8.05, 0.56, 0.56,
+          { x: summaryStripRect.right - 202, y: bayTopY },
+          1
+        ),
+        naive: buildSchedule(
+          naiveOrder, 0.25, 7.70, 0.42, 0.60,
+          { x: summaryStripRect.right - 82, y: bayTopY },
+          -1
+        )
+      };
+
+      const traceLogEntries = [
+        {
+          t: 0.05,
+          agent: "codex",
+          msg: `${codexP.model} -> ERROR 400 ${codexP.error_code} (${codexP.passes}/${codexP.total})`,
+          kind: "fail"
+        }
+      ];
+
+      function buildCardTraceLine(agent, caseIdx, t) {
+        const c = cases[caseIdx];
+        const m = c[agent];
+        if (agent === "naive" && !m.pass) {
+          return {
+            t,
+            agent,
+            msg: `${c.case_id} ${c.check_tag} -> FAIL ${m.evidence} (${m.score.toFixed(2)} ${m.grade})`,
+            kind: "fail"
+          };
+        }
+        if (agent === "naive") {
+          return {
+            t,
+            agent,
+            msg: `${c.case_id} ${c.check_tag} -> patch OK, shallow RC (${m.score.toFixed(2)} ${m.grade})`,
+            kind: "ok"
+          };
+        }
+        return {
+          t,
+          agent,
+          msg: `${c.case_id} ${c.check_tag} -> PASS ${m.score.toFixed(2)} (${m.grade}) | audit F1 ${m.audit_f1.toFixed(2)}`,
+          kind: "ok"
+        };
+      }
+
+      const traceBody = document.getElementById("trace-body");
+      let lastRenderedTraceCount = 0;
+      let summaryTraceAdded = false;
+
+      function appendTrace(entry) {
+        traceLogEntries.push(entry);
+      }
+
+      function renderTraceLog() {
+        if (traceLogEntries.length === lastRenderedTraceCount) return;
+        lastRenderedTraceCount = traceLogEntries.length;
+        const visible = traceLogEntries.slice(-4);
+        traceBody.innerHTML = visible.map((e) => `
+          <div class="trace-line">
+            <span class="trace-ts">${e.t.toFixed(2).padStart(5, "0")}s</span>
+            <span class="trace-agent ${e.agent}">[${e.agent}]</span>
+            <span class="trace-msg ${e.kind === "fail" ? "is-fail" : e.kind === "summary" ? "is-summary" : ""}">${e.msg}</span>
+          </div>
+        `).join("");
+      }
+
+      renderTraceLog();
+
+      function easeInOutCubic(x) {
+        const clamped = Math.max(0, Math.min(1, x));
+        return clamped < 0.5
+          ? 4 * clamped * clamped * clamped
+          : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
+      }
+
+      function quadBezier(p0, p1, arcSign, u) {
+        const dx = p1.x - p0.x;
+        const dy = p1.y - p0.y;
+        const dist = Math.hypot(dx, dy);
+        const offset = Math.min(64, dist * 0.22) * arcSign;
+        const nx = dist > 1 ? -dy / dist : 0;
+        const ny = dist > 1 ? dx / dist : 0;
+        const cx = (p0.x + p1.x) * 0.5 + nx * offset;
+        const cy = (p0.y + p1.y) * 0.5 + ny * offset;
+        const inv = 1 - u;
+        return {
+          x: inv * inv * p0.x + 2 * inv * u * cx + u * u * p1.x,
+          y: inv * inv * p0.y + 2 * inv * u * cy + u * u * p1.y
+        };
+      }
+
+      const cursorEls = {
+        claude: document.getElementById("cursor-claude"),
+        gemini: document.getElementById("cursor-gemini"),
+        naive: document.getElementById("cursor-naive")
+      };
+
+      const completedByAgent = { claude: [], gemini: [], naive: [] };
+
+      function updateCardRow(agent, caseIdx, progress, isDone) {
+        const c = cases[caseIdx];
+        const m = c[agent];
+        const refs = rowRefs[caseIdx][agent];
+        refs.bar.style.width = `${Math.round(progress * 100)}%`;
+
+        if (!isDone) {
+          refs.score.textContent = "run";
+          refs.state.textContent = "chk";
+          return;
+        }
+
+        refs.score.textContent = m.score.toFixed(2);
+        if (agent === "naive" && !m.pass) {
+          refs.score.classList.add("is-fail");
+          refs.state.textContent = `FAIL ${m.grade}`;
+          refs.state.classList.add("is-fail");
+          cardEls[caseIdx].classList.add("is-fault", "is-fault-flash");
+          const tr = rowRefs[caseIdx].trace;
+          tr.classList.add("is-fault-trace");
+          tr.innerHTML = `<span>! ${m.fail_callout}</span><span>${m.score.toFixed(2)} ${m.grade}</span>`;
+        } else if (agent === "naive") {
+          refs.score.classList.add("is-done");
+          refs.state.textContent = `ok ${m.grade}`;
+          refs.state.classList.add("is-naive-ok");
+        } else {
+          refs.score.classList.add("is-done");
+          refs.state.textContent = `✓ ${m.grade}`;
+          refs.state.classList.add("is-pass");
+        }
+
+        if (!cardEls[caseIdx].classList.contains("is-fault")) {
+          const clDone = rowRefs[caseIdx].claude.state.classList.contains("is-pass");
+          const gmDone = rowRefs[caseIdx].gemini.state.classList.contains("is-pass");
+          if (clDone && gmDone) {
+            const tr = rowRefs[caseIdx].trace;
+            tr.classList.add("is-verified");
+            tr.innerHTML = `<span>Audit F1: Claude ${c.claude.audit_f1.toFixed(2)} · Gemini ${c.gemini.audit_f1.toFixed(2)}</span><span>FP 0</span>`;
+          }
+        }
+      }
+
+      function updateAggregates(t) {
+        let totalChecks = 0;
+        for (const agent of ["claude", "gemini", "naive"]) {
+          const list = completedByAgent[agent];
+          totalChecks += list.length;
+          const pillVal = document.getElementById(AGENT_META[agent].pillValId);
+          const pill = document.getElementById(AGENT_META[agent].pillId);
+
+          if (list.length === 0) {
+            pillVal.textContent = "--";
+          } else {
+            const mean = list.reduce((acc, idx) => acc + cases[idx][agent].score, 0) / list.length;
+            pillVal.textContent = mean.toFixed(2);
+            if (agent === "claude") pill.classList.add("is-active-claude");
+            if (agent === "gemini") pill.classList.add("is-active-gemini");
+            if (agent === "naive" && list.some((idx) => !cases[idx].naive.pass)) {
+              pill.classList.add("is-active-naive-fail");
+              pillVal.classList.add("is-error-text");
+            }
+          }
+
+          const sEl = sumEls[agent];
+          if (list.length > 0) {
+            const mean = list.reduce((acc, idx) => acc + cases[idx][agent].score, 0) / list.length;
+            const passCount = list.filter((idx) => cases[idx][agent].pass).length;
+            sEl.score.textContent = mean.toFixed(2);
+            sEl.pass.textContent = `${passCount}/${list.length}`;
+            if (agent === "naive") {
+              const failCount = list.filter((idx) => !cases[idx].naive.pass).length;
+              if (failCount > 0) {
+                sEl.row.classList.add("is-fail-row");
+                sEl.note.textContent = "06 & 09 FAIL";
+                sEl.note.classList.add("is-fail");
+              } else {
+                sEl.note.textContent = "shallow RC";
+              }
+            } else {
+              const pData = providers[agent];
+              sEl.note.textContent = list.length === 9
+                ? `Audit ${pData.audit_mean.toFixed(2)}`
+                : `checking ${list.length}/9`;
+              if (list.length === 9) sEl.row.classList.add("is-highlight");
+            }
+          }
+        }
+
+        if (t >= 4.5) {
+          const mockP = providers.mock;
+          sumEls.mock.score.textContent = mockP.mean.toFixed(2);
+          sumEls.mock.pass.textContent = `${mockP.passes}/${mockP.total}`;
+          sumEls.mock.note.textContent = `Audit ${mockP.audit_mean.toFixed(2)}`;
+        }
+
+        document.getElementById("ticker-num").textContent = `${String(totalChecks).padStart(2, "0")}/27`;
+        document.getElementById("ticker-fill").style.width = `${Math.round((totalChecks / 27) * 100)}%`;
+
+        if (t >= SWEEP_END && !summaryTraceAdded) {
+          summaryTraceAdded = true;
+          appendTrace({
+            t: SWEEP_END,
+            agent: "swarm",
+            msg: summaryString,
+            kind: "summary"
+          });
+          document.getElementById("trace-meta").textContent =
+            "Claude & Gemini 9/9 · Naive 7/9 · Codex ERROR";
+          document.getElementById("strip-kicker").textContent = "FINAL SUMMARY";
+          document.getElementById("strip-line").textContent = summaryString;
+          document.getElementById("summary-strip").classList.add("is-complete");
+        }
+      }
+
+      function evalAgentCursor(agent, t) {
+        const sched = schedules[agent];
+        const steps = sched.steps;
+        let x = sched.startX;
+        let y = sched.startY;
+        let activeRect = null;
+        let frameOpacity = 0;
+
+        const first = steps[0];
+        const last = steps[steps.length - 1];
+
+        if (t < first.start) {
+          const u = easeInOutCubic(t / first.start);
+          const p = quadBezier(
+            { x: sched.restPos.x - 140, y: 120 },
+            { x: first.targetX, y: first.targetY },
+            sched.arcSign,
+            u * 0.35
+          );
+          x = p.x;
+          y = p.y;
+        } else if (t <= last.end) {
+          for (let i = 0; i < steps.length; i++) {
+            const st = steps[i];
+            if (t >= st.start && t <= st.end) {
+              const prevPos = i === 0
+                ? { x: sched.restPos.x - 100, y: 120 }
+                : { x: steps[i - 1].targetX, y: steps[i - 1].targetY };
+
+              if (t < st.arrive) {
+                const u = easeInOutCubic((t - st.start) / (st.arrive - st.start));
+                const pos = quadBezier(prevPos, { x: st.targetX, y: st.targetY }, sched.arcSign, u);
+                x = pos.x;
+                y = pos.y;
+                if (u > 0.72) {
+                  activeRect = cardRects[st.caseIdx];
+                  frameOpacity = (u - 0.72) / 0.28;
+                }
+              } else {
+                x = st.targetX;
+                y = st.targetY;
+                activeRect = cardRects[st.caseIdx];
+                frameOpacity = 1;
+
+                if (!st.clicked) {
+                  st.clicked = true;
+                  spawnRipple(x, y, AGENT_META[agent].color, t);
+                }
+
+                const dwellP = (t - st.arrive) / (st.end - st.arrive);
+                if (!st.completed) {
+                  updateCardRow(agent, st.caseIdx, Math.min(1, dwellP * 1.65), false);
+                  if (dwellP >= 0.52) {
+                    st.completed = true;
+                    completedByAgent[agent].push(st.caseIdx);
+                    updateCardRow(agent, st.caseIdx, 1, true);
+                    appendTrace(buildCardTraceLine(agent, st.caseIdx, t));
+                  }
+                }
+              }
+              break;
+            } else if (t > st.end && !st.completed) {
+              st.completed = true;
+              completedByAgent[agent].push(st.caseIdx);
+              updateCardRow(agent, st.caseIdx, 1, true);
+              appendTrace(buildCardTraceLine(agent, st.caseIdx, st.end));
+            }
+          }
+        } else {
+          for (const st of steps) {
+            if (!st.completed) {
+              st.completed = true;
+              completedByAgent[agent].push(st.caseIdx);
+              updateCardRow(agent, st.caseIdx, 1, true);
+              appendTrace(buildCardTraceLine(agent, st.caseIdx, st.end));
+            }
+          }
+          const parkDur = 0.50;
+          const u = easeInOutCubic((t - last.end) / parkDur);
+          const pos = quadBezier({ x: last.targetX, y: last.targetY }, sched.restPos, sched.arcSign, u);
+          x = pos.x;
+          y = pos.y;
+          if (u < 0.45) {
+            activeRect = cardRects[last.caseIdx];
+            frameOpacity = 1 - u / 0.45;
+          } else {
+            activeRect = null;
+            frameOpacity = 0;
+          }
+        }
+
+        cursorEls[agent].style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+
+        updateSelectionFrame(
+          agent,
+          activeRect,
+          frameOpacity,
+          activeRect === summaryStripRect ? `${Math.round(summaryStripRect.width)} x ${Math.round(summaryStripRect.height)}` : null
+        );
+
+        topNeedles[agent].setAttribute("x", (x - 24 - 1).toFixed(1));
+        leftNeedles[agent].setAttribute("y", (y - 24 - 1).toFixed(1));
+        if (activeRect && frameOpacity > 0.15) {
+          topBands[agent].setAttribute("x", (activeRect.left - 24).toFixed(1));
+          topBands[agent].setAttribute("width", activeRect.width.toFixed(1));
+          topBands[agent].setAttribute("fill-opacity", (0.13 * frameOpacity).toFixed(3));
+          leftBands[agent].setAttribute("y", (activeRect.top - 24).toFixed(1));
+          leftBands[agent].setAttribute("height", activeRect.height.toFixed(1));
+          leftBands[agent].setAttribute("fill-opacity", (0.13 * frameOpacity).toFixed(3));
+        } else {
+          topBands[agent].setAttribute("width", "0");
+          leftBands[agent].setAttribute("height", "0");
+        }
+      }
+
+      function updateFaultFlash(t) {
+        [5, 8].forEach((idx) => {
+          const st = schedules.naive.steps.find((s) => s.caseIdx === idx);
+          if (st && st.completed && t - st.end > 0.5) {
+            cardEls[idx].classList.remove("is-fault-flash");
+          }
+        });
+      }
+
+      window.__demoDone = false;
+      window.__demoReady = false;
+      let startMs = null;
+
+      function frame(nowMs) {
+        if (startMs === null) {
+          startMs = nowMs;
+          window.__demoReady = true;
+        }
+        const elapsed = Math.min(TOTAL_DURATION, (nowMs - startMs) / 1000);
+
+        evalAgentCursor("claude", elapsed);
+        evalAgentCursor("gemini", elapsed);
+        evalAgentCursor("naive", elapsed);
+        updateRipples(elapsed);
+        updateAggregates(elapsed);
+        updateFaultFlash(elapsed);
+        renderTraceLog();
+
+        if (elapsed >= TOTAL_DURATION) {
+          window.__demoDone = true;
+          return;
+        }
+        requestAnimationFrame(frame);
+      }
+
+      evalAgentCursor("claude", 0);
+      evalAgentCursor("gemini", 0);
+      evalAgentCursor("naive", 0);
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>

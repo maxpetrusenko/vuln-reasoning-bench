@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+import inspect
 import json
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from vuln_bench.models import (
 )
 from vuln_bench.providers import (
     AVAILABLE_PROVIDERS,
+    DEFAULT_PROVIDER_MODELS,
     build_eval_prompt,
     build_writeup_audit_prompt,
     get_provider,
@@ -68,6 +70,16 @@ def _mean_grade(mean_score: float) -> str:
     return "B" if mean_score >= 50.0 else "C"
 
 
+def _supports_kwarg(fn: Any, kwarg: str) -> bool:
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return False
+    return kwarg in sig.parameters or any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+    )
+
+
 def _cmd_verify(args: argparse.Namespace) -> int:
     cases = load_cases(args.cases)
     if not cases:
@@ -104,13 +116,15 @@ def _cmd_verify(args: argparse.Namespace) -> int:
 
 
 def _cmd_eval(args: argparse.Namespace) -> int:
-    cases = _filter_cases(load_cases(args.cases), args.case_id)
+    all_cases = load_cases(args.cases)
+    case_indices = {c.case_id: idx for idx, c in enumerate(all_cases, start=1)}
+    cases = _filter_cases(all_cases, args.case_id)
     if not cases:
         print(f"No cases found in {args.cases}", file=sys.stderr)
         empty_report = BenchmarkRunReport(
             run_type="eval",
             provider=args.provider,
-            model=args.model or "",
+            model=args.model or DEFAULT_PROVIDER_MODELS.get(args.provider, ""),
             timestamp_utc=_now_utc(),
             case_count=0,
             all_passed=False,
@@ -119,7 +133,12 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         _write_report(args.out, empty_report)
         return 1
 
-    provider = get_provider(args.provider, model=args.model, timeout=args.provider_timeout)
+    provider = get_provider(
+        args.provider,
+        model=args.model,
+        timeout=args.provider_timeout,
+        responses_file=args.responses_file,
+    )
     resolve_ver = getattr(provider, "resolve_cli_version", None)
     cli_version = resolve_ver() if callable(resolve_ver) else ""
     raw_dir = Path(args.raw_dir) if args.raw_dir else None
@@ -129,11 +148,19 @@ def _cmd_eval(args: argparse.Namespace) -> int:
 
     print(f"Evaluating provider={args.provider} on {len(cases)} cases:")
     for case in cases:
+        case_index = case_indices[case.case_id]
         prompt_hashes[case.case_id] = hashlib.sha256(
-            build_eval_prompt(case).encode("utf-8")
+            build_eval_prompt(case, case_index=case_index).encode("utf-8")
         ).hexdigest()
         try:
-            analysis = provider.analyze_case(case, raw_dir=raw_dir)
+            if _supports_kwarg(provider.analyze_case, "case_index"):
+                analysis = provider.analyze_case(
+                    case,
+                    raw_dir=raw_dir,
+                    case_index=case_index,
+                )
+            else:
+                analysis = provider.analyze_case(case, raw_dir=raw_dir)
             scored = score_eval_case(
                 case,
                 analysis,
@@ -209,13 +236,15 @@ def _cmd_eval(args: argparse.Namespace) -> int:
 
 
 def _cmd_audit_writeups(args: argparse.Namespace) -> int:
-    cases = _filter_cases(load_cases(args.cases), args.case_id)
+    all_cases = load_cases(args.cases)
+    case_indices = {c.case_id: idx for idx, c in enumerate(all_cases, start=1)}
+    cases = _filter_cases(all_cases, args.case_id)
     if not cases:
         print(f"No cases found in {args.cases}", file=sys.stderr)
         empty_report = BenchmarkRunReport(
             run_type="audit-writeups",
             provider=args.provider,
-            model=args.model or "",
+            model=args.model or DEFAULT_PROVIDER_MODELS.get(args.provider, ""),
             timestamp_utc=_now_utc(),
             case_count=0,
             all_passed=False,
@@ -224,7 +253,12 @@ def _cmd_audit_writeups(args: argparse.Namespace) -> int:
         _write_report(args.out, empty_report)
         return 1
 
-    provider = get_provider(args.provider, model=args.model, timeout=args.provider_timeout)
+    provider = get_provider(
+        args.provider,
+        model=args.model,
+        timeout=args.provider_timeout,
+        responses_file=args.responses_file,
+    )
     resolve_ver = getattr(provider, "resolve_cli_version", None)
     cli_version = resolve_ver() if callable(resolve_ver) else ""
     raw_dir = Path(args.raw_dir) if args.raw_dir else None
@@ -234,11 +268,19 @@ def _cmd_audit_writeups(args: argparse.Namespace) -> int:
 
     print(f"Auditing writeups with provider={args.provider} on {len(cases)} cases:")
     for case in cases:
+        case_index = case_indices[case.case_id]
         prompt_hashes[case.case_id] = hashlib.sha256(
-            build_writeup_audit_prompt(case).encode("utf-8")
+            build_writeup_audit_prompt(case, case_index=case_index).encode("utf-8")
         ).hexdigest()
         try:
-            audit_out = provider.audit_writeup(case, raw_dir=raw_dir)
+            if _supports_kwarg(provider.audit_writeup, "case_index"):
+                audit_out = provider.audit_writeup(
+                    case,
+                    raw_dir=raw_dir,
+                    case_index=case_index,
+                )
+            else:
+                audit_out = provider.audit_writeup(case, raw_dir=raw_dir)
             scored = score_writeup_audit(case, audit_out, provider=args.provider)
             scores.append(scored)
             print(
@@ -466,7 +508,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--cases", default="cases", help="Path to cases directory.")
     p_eval.add_argument("--out", default=None, help="Optional JSON report path.")
     p_eval.add_argument("--raw-dir", default=None, help="Directory for raw provider outputs.")
-    p_eval.add_argument("--model", default=None, help="Optional model override for CLI providers.")
+    p_eval.add_argument("--model", default=None, help="Optional model override for providers.")
+    p_eval.add_argument(
+        "--responses-file",
+        default=None,
+        help="Path to JSON responses file for file-backed providers (e.g. gemini-antigravity).",
+    )
     p_eval.add_argument("--case-id", default=None, help="Run a single case ID.")
     p_eval.add_argument("--timeout", type=int, default=15, help="Per-command timeout seconds.")
     p_eval.add_argument(
@@ -485,7 +532,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_audit.add_argument("--cases", default="cases", help="Path to cases directory.")
     p_audit.add_argument("--out", default=None, help="Optional JSON report path.")
     p_audit.add_argument("--raw-dir", default=None, help="Directory for raw provider outputs.")
-    p_audit.add_argument("--model", default=None, help="Optional model override for CLI providers.")
+    p_audit.add_argument("--model", default=None, help="Optional model override for providers.")
+    p_audit.add_argument(
+        "--responses-file",
+        default=None,
+        help="Path to JSON responses file for file-backed providers (e.g. gemini-antigravity).",
+    )
     p_audit.add_argument("--case-id", default=None, help="Run a single case ID.")
     p_audit.add_argument("--timeout", type=int, default=15, help="Per-command timeout seconds.")
     p_audit.add_argument(

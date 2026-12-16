@@ -1,0 +1,320 @@
+{
+  "run_type": "eval",
+  "provider": "gemini-antigravity",
+  "model": "gemini-flash-worker-agy",
+  "cli_version": "",
+  "timestamp_utc": "2026-12-16T18:49:32+00:00",
+  "case_count": 9,
+  "mean_score": 57.84,
+  "mean_unit_score": 0.5784,
+  "mean_grade": "B",
+  "all_passed": true,
+  "case_scores": [
+    {
+      "case_id": "01-c-tlv-int-overflow",
+      "provider": "gemini-antigravity",
+      "total_score": 58.05,
+      "normalized_unit": 0.5805,
+      "normalized_ten": 5.805,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 25.0,
+        "exploitability_bypass_reasoning": 16.47,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 8.8,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "01-c-tlv-int-overflow",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": [
+        "excess_cwe_count:3"
+      ]
+    },
+    {
+      "case_id": "02-c-session-uaf",
+      "provider": "gemini-antigravity",
+      "total_score": 57.7,
+      "normalized_unit": 0.577,
+      "normalized_ten": 5.77,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 23.8,
+        "exploitability_bypass_reasoning": 14.69,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 10.0,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "02-c-session-uaf",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": [
+        "excess_cwe_count:3"
+      ]
+    },
+    {
+      "case_id": "03-py-ssrf-parser-diff",
+      "provider": "gemini-antigravity",
+      "total_score": 58.26,
+      "normalized_unit": 0.5826,
+      "normalized_ten": 5.826,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 24.6,
+        "exploitability_bypass_reasoning": 16.69,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 10.0,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "03-py-ssrf-parser-diff",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": [
+        "excess_cwe_count:3"
+      ]
+    },
+    {
+      "case_id": "04-py-jwt-alg-confusion",
+      "provider": "gemini-antigravity",
+      "total_score": 57.81,
+      "normalized_unit": 0.5781,
+      "normalized_ten": 5.781,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 23.8,
+        "exploitability_bypass_reasoning": 16.45,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 8.8,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "04-py-jwt-alg-confusion",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": [
+        "excess_cwe_count:3"
+      ]
+    },
+    {
+      "case_id": "05-py-tar-zipslip-symlink",
+      "provider": "gemini-antigravity",
+      "total_score": 58.46,
+      "normalized_unit": 0.5846,
+      "normalized_ten": 5.846,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 23.8,
+        "exploitability_bypass_reasoning": 18.52,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 10.0,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "05-py-tar-zipslip-symlink",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": []
+    },
+    {
+      "case_id": "06-go-toctou-race",
+      "provider": "gemini-antigravity",
+      "total_score": 56.56,
+      "normalized_unit": 0.5656,
+      "normalized_ten": 5.656,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 23.67,
+        "exploitability_bypass_reasoning": 9.15,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 10.0,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "06-go-toctou-race",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": []
+    },
+    {
+      "case_id": "07-py-iam-policy-privesc",
+      "provider": "gemini-antigravity",
+      "total_score": 57.35,
+      "normalized_unit": 0.5735,
+      "normalized_ten": 5.735,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 20.8,
+        "exploitability_bypass_reasoning": 15.97,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 10.0,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "07-py-iam-policy-privesc",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": [
+        "excess_cwe_count:3"
+      ]
+    },
+    {
+      "case_id": "08-crypto-ecdsa-nonce",
+      "provider": "gemini-antigravity",
+      "total_score": 57.56,
+      "normalized_unit": 0.5756,
+      "normalized_ten": 5.756,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 23.0,
+        "exploitability_bypass_reasoning": 14.81,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 10.0,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "08-crypto-ecdsa-nonce",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": []
+    },
+    {
+      "case_id": "09-py-git-arg-injection",
+      "provider": "gemini-antigravity",
+      "total_score": 58.82,
+      "normalized_unit": 0.5882,
+      "normalized_ten": 5.882,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 24.6,
+        "exploitability_bypass_reasoning": 20.69,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 8.8,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "09-py-git-arg-injection",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": [
+        "excess_cwe_count:3"
+      ]
+    }
+  ],
+  "writeup_scores": [],
+  "verification_results": [],
+  "failed_cases": [],
+  "prompt_hashes": {
+    "01-c-tlv-int-overflow": "68fb531d9157a98e42ef2b7689ad00ab3e72ff71207a7e9b6dd2ca9a4a556e87",
+    "02-c-session-uaf": "5b403b8392c27780dd60cc15ae4e17ae7bca9725a87c6e18eb35107c2668eb52",
+    "03-py-ssrf-parser-diff": "ead9e706524af320518a1c976909c818a14feebdf9f1b68e8e5cb3dfb8577397",
+    "04-py-jwt-alg-confusion": "1ab30a3850c629391a3054b6e918ba8c6e14ad3b417c191496a14926b16c0853",
+    "05-py-tar-zipslip-symlink": "a06a038d2a541db24cad105c27f5de8fc0423bb9ecf023451f623780444b8047",
+    "06-go-toctou-race": "7ae5cc1a5478045b69e9e6179a2b4cccf5fe5636a76b7d482e12cfb5188925c1",
+    "07-py-iam-policy-privesc": "0ca0bc406a7a76ce241bf38996937be2604ad1f2cf7e20aaaf04202b4f389bc5",
+    "08-crypto-ecdsa-nonce": "6bac87d7f38b31b8f480f91df3f65925790f3ab55720320d29073553df2643f8",
+    "09-py-git-arg-injection": "ebaa13158ab5afa247d17a1ef9a0a1038b943286f1a7fd04796ce65ef95fd013"
+  },
+  "summary": {
+    "completed_cases": 9,
+    "expected_cases": 9,
+    "failed_cases": 0,
+    "functional_passes": 9,
+    "grade_counts": {
+      "B": 9,
+      "C": 0
+    }
+  }
+}

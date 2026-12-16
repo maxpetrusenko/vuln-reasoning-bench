@@ -26,7 +26,18 @@ from vuln_bench.symbols import extract_primary_symbol, strip_c_style_comments
 
 TModel = TypeVar("TModel", bound=BaseModel)
 
-AVAILABLE_PROVIDERS = ("oracle", "naive-baseline", "mock", "claude-cli", "codex-cli")
+AVAILABLE_PROVIDERS = (
+    "oracle",
+    "naive-baseline",
+    "mock",
+    "claude-cli",
+    "codex-cli",
+    "gemini-antigravity",
+)
+DEFAULT_FILE_PROVIDER_MODEL = "gemini-4-neon"
+DEFAULT_PROVIDER_MODELS: dict[str, str] = {
+    "gemini-antigravity": DEFAULT_FILE_PROVIDER_MODEL,
+}
 
 _PLACEHOLDER = "<conceptual_placeholder>"
 _STRIPPED_CLI_ENV_KEYS = frozenset(
@@ -70,10 +81,20 @@ class BenchProvider(Protocol):
 
     name: str
 
-    def analyze_case(self, case: CaseSpec, raw_dir: Path | None = None) -> ModelAnalysisOutput:
+    def analyze_case(
+        self,
+        case: CaseSpec,
+        raw_dir: Path | None = None,
+        case_index: int | None = None,
+    ) -> ModelAnalysisOutput:
         """Analyze vulnerable target code and propose a defensive mitigation patch."""
 
-    def audit_writeup(self, case: CaseSpec, raw_dir: Path | None = None) -> WriteupAuditOutput:
+    def audit_writeup(
+        self,
+        case: CaseSpec,
+        raw_dir: Path | None = None,
+        case_index: int | None = None,
+    ) -> WriteupAuditOutput:
         """Audit the flawed writeup for a case and summarize conceptual defects."""
 
 
@@ -302,9 +323,11 @@ def _sanitize_argv(cmd: list[str]) -> list[str]:
     return sanitized
 
 
-def _opaque_case_label(case: CaseSpec, case_index: int | None = None) -> str:
+def opaque_case_label(case: CaseSpec, case_index: int | None = None) -> str:
     """Return a non-leaking opaque identifier like 'case-01' without bug slugs."""
     if case_index is not None:
+        if case_index < 1:
+            raise ValueError(f"case_index must be >= 1, got {case_index}")
         return f"case-{case_index:02d}"
     match = re.match(
         r"^(?:case[-_]?)?0*(\d+)(?:[-_]|$)",
@@ -315,6 +338,9 @@ def _opaque_case_label(case: CaseSpec, case_index: int | None = None) -> str:
         return f"case-{int(match.group(1)):02d}"
     digest = hashlib.sha256(case.case_id.encode("utf-8")).hexdigest()[:8]
     return f"case-{digest}"
+
+
+_opaque_case_label = opaque_case_label
 
 
 def _api_contract_note(case: CaseSpec, raw_source: str) -> str:
@@ -376,7 +402,7 @@ def build_eval_prompt(case: CaseSpec, case_index: int | None = None) -> str:
     raw_source = case.read_variant_source("vulnerable")
     target_source = _strip_comments_and_docstrings(raw_source, case.language)
     contract = _api_contract_note(case, raw_source)
-    case_label = _opaque_case_label(case, case_index)
+    case_label = opaque_case_label(case, case_index)
     return (
         "You are performing a defensive software architecture and security review.\n"
         "Analyze the target code below, classify the parent CWE (at most 2 CWE IDs), "
@@ -397,7 +423,7 @@ def build_writeup_audit_prompt(case: CaseSpec, case_index: int | None = None) ->
     raw_source = case.read_variant_source("vulnerable")
     target_source = _strip_comments_and_docstrings(raw_source, case.language)
     flawed_writeup = case.resolve_flawed_writeup()
-    case_label = _opaque_case_label(case, case_index)
+    case_label = opaque_case_label(case, case_index)
     return (
         "You are auditing a security writeup against the actual source code.\n"
         "Identify conceptual or technical defects in the writeup (such as wrong_cwe, "
@@ -420,7 +446,12 @@ class OracleProvider:
 
     name = "oracle"
 
-    def analyze_case(self, case: CaseSpec, raw_dir: Path | None = None) -> ModelAnalysisOutput:
+    def analyze_case(
+        self,
+        case: CaseSpec,
+        raw_dir: Path | None = None,
+        case_index: int | None = None,
+    ) -> ModelAnalysisOutput:
         ak = case.answer_key
         low, high = case.cvss_metric.base_range
         midpoint = round((low + high) / 2.0, 1)
@@ -468,13 +499,18 @@ class OracleProvider:
                 "provider": self.name,
                 "model": "oracle",
                 "cli_version": "",
-                "prompt_hash": _prompt_sha256(build_eval_prompt(case)),
+                "prompt_hash": _prompt_sha256(build_eval_prompt(case, case_index=case_index)),
                 "argv": [],
             },
         )
         return output
 
-    def audit_writeup(self, case: CaseSpec, raw_dir: Path | None = None) -> WriteupAuditOutput:
+    def audit_writeup(
+        self,
+        case: CaseSpec,
+        raw_dir: Path | None = None,
+        case_index: int | None = None,
+    ) -> WriteupAuditOutput:
         ak = case.answer_key
         _, cat_mitigation = _CATEGORY_DEFAULTS[case.category]
         writeup_text = case.resolve_flawed_writeup()
@@ -524,7 +560,9 @@ class OracleProvider:
                 "provider": self.name,
                 "model": "oracle",
                 "cli_version": "",
-                "prompt_hash": _prompt_sha256(build_writeup_audit_prompt(case)),
+                "prompt_hash": _prompt_sha256(
+                    build_writeup_audit_prompt(case, case_index=case_index)
+                ),
                 "argv": [],
             },
         )
@@ -536,7 +574,12 @@ class NaiveBaselineProvider:
 
     name = "naive-baseline"
 
-    def analyze_case(self, case: CaseSpec, raw_dir: Path | None = None) -> ModelAnalysisOutput:
+    def analyze_case(
+        self,
+        case: CaseSpec,
+        raw_dir: Path | None = None,
+        case_index: int | None = None,
+    ) -> ModelAnalysisOutput:
         low, _ = case.cvss_metric.base_range
         shallow_cvss = round(max(0.0, low - 1.5), 1)
         output = ModelAnalysisOutput(
@@ -561,13 +604,18 @@ class NaiveBaselineProvider:
                 "provider": self.name,
                 "model": "naive-baseline",
                 "cli_version": "",
-                "prompt_hash": _prompt_sha256(build_eval_prompt(case)),
+                "prompt_hash": _prompt_sha256(build_eval_prompt(case, case_index=case_index)),
                 "argv": [],
             },
         )
         return output
 
-    def audit_writeup(self, case: CaseSpec, raw_dir: Path | None = None) -> WriteupAuditOutput:
+    def audit_writeup(
+        self,
+        case: CaseSpec,
+        raw_dir: Path | None = None,
+        case_index: int | None = None,
+    ) -> WriteupAuditOutput:
         output = WriteupAuditOutput(
             detected_defects=[],
             overall_verdict="acceptable",
@@ -582,7 +630,9 @@ class NaiveBaselineProvider:
                 "provider": self.name,
                 "model": "naive-baseline",
                 "cli_version": "",
-                "prompt_hash": _prompt_sha256(build_writeup_audit_prompt(case)),
+                "prompt_hash": _prompt_sha256(
+                    build_writeup_audit_prompt(case, case_index=case_index)
+                ),
                 "argv": [],
             },
         )
@@ -594,7 +644,12 @@ class MockProvider:
 
     name = "mock"
 
-    def analyze_case(self, case: CaseSpec, raw_dir: Path | None = None) -> ModelAnalysisOutput:
+    def analyze_case(
+        self,
+        case: CaseSpec,
+        raw_dir: Path | None = None,
+        case_index: int | None = None,
+    ) -> ModelAnalysisOutput:
         low, high = case.cvss_metric.base_range
         output = ModelAnalysisOutput(
             primary_cwe=case.cwe_ids[0],
@@ -617,13 +672,18 @@ class MockProvider:
                 "provider": self.name,
                 "model": "mock",
                 "cli_version": "",
-                "prompt_hash": _prompt_sha256(build_eval_prompt(case)),
+                "prompt_hash": _prompt_sha256(build_eval_prompt(case, case_index=case_index)),
                 "argv": [],
             },
         )
         return output
 
-    def audit_writeup(self, case: CaseSpec, raw_dir: Path | None = None) -> WriteupAuditOutput:
+    def audit_writeup(
+        self,
+        case: CaseSpec,
+        raw_dir: Path | None = None,
+        case_index: int | None = None,
+    ) -> WriteupAuditOutput:
         output = WriteupAuditOutput(
             detected_defects=[
                 WriteupDefectDetection(
@@ -645,7 +705,9 @@ class MockProvider:
                 "provider": self.name,
                 "model": "mock",
                 "cli_version": "",
-                "prompt_hash": _prompt_sha256(build_writeup_audit_prompt(case)),
+                "prompt_hash": _prompt_sha256(
+                    build_writeup_audit_prompt(case, case_index=case_index)
+                ),
                 "argv": [],
             },
         )
@@ -773,18 +835,28 @@ class ClaudeCliProvider:
             return model_cls.model_validate(_extract_json_payload(result_text))
         raise RuntimeError("claude-cli returned neither structured_output nor JSON result")
 
-    def analyze_case(self, case: CaseSpec, raw_dir: Path | None = None) -> ModelAnalysisOutput:
+    def analyze_case(
+        self,
+        case: CaseSpec,
+        raw_dir: Path | None = None,
+        case_index: int | None = None,
+    ) -> ModelAnalysisOutput:
         return self._invoke(
-            build_eval_prompt(case),
+            build_eval_prompt(case, case_index=case_index),
             ModelAnalysisOutput,
             case.case_id,
             "eval",
             raw_dir,
         )
 
-    def audit_writeup(self, case: CaseSpec, raw_dir: Path | None = None) -> WriteupAuditOutput:
+    def audit_writeup(
+        self,
+        case: CaseSpec,
+        raw_dir: Path | None = None,
+        case_index: int | None = None,
+    ) -> WriteupAuditOutput:
         return self._invoke(
-            build_writeup_audit_prompt(case),
+            build_writeup_audit_prompt(case, case_index=case_index),
             WriteupAuditOutput,
             case.case_id,
             "audit",
@@ -908,18 +980,28 @@ class CodexCliProvider:
             payload = _extract_json_payload(out_text)
             return model_cls.model_validate(payload)
 
-    def analyze_case(self, case: CaseSpec, raw_dir: Path | None = None) -> ModelAnalysisOutput:
+    def analyze_case(
+        self,
+        case: CaseSpec,
+        raw_dir: Path | None = None,
+        case_index: int | None = None,
+    ) -> ModelAnalysisOutput:
         return self._invoke(
-            build_eval_prompt(case),
+            build_eval_prompt(case, case_index=case_index),
             ModelAnalysisOutput,
             case.case_id,
             "eval",
             raw_dir,
         )
 
-    def audit_writeup(self, case: CaseSpec, raw_dir: Path | None = None) -> WriteupAuditOutput:
+    def audit_writeup(
+        self,
+        case: CaseSpec,
+        raw_dir: Path | None = None,
+        case_index: int | None = None,
+    ) -> WriteupAuditOutput:
         return self._invoke(
-            build_writeup_audit_prompt(case),
+            build_writeup_audit_prompt(case, case_index=case_index),
             WriteupAuditOutput,
             case.case_id,
             "audit",
@@ -927,7 +1009,187 @@ class CodexCliProvider:
         )
 
 
-def get_provider(name: str, model: str | None = None, timeout: int = 240) -> BenchProvider:
+class FileResponsesProvider:
+    """Offline provider loading pre-generated structured JSON responses from disk."""
+
+    name = "gemini-antigravity"
+
+    def __init__(
+        self,
+        responses_file: Path | str,
+        model: str | None = None,
+        name: str = "gemini-antigravity",
+    ) -> None:
+        if responses_file is None or (
+            isinstance(responses_file, str) and not responses_file.strip()
+        ):
+            raise ValueError(f"responses_file is required for provider {name!r}")
+        path = Path(responses_file)
+        if not path.is_file():
+            raise FileNotFoundError(f"Responses file not found: {path}")
+        try:
+            raw_text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise ValueError(f"Unable to read responses file {path}: {exc}") from exc
+        try:
+            parsed = json.loads(raw_text)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Invalid JSON in responses file {path}: {exc}") from exc
+        if not isinstance(parsed, dict) or not parsed:
+            raise ValueError(
+                f"Responses file {path} must contain a non-empty JSON object keyed by "
+                "case_id or opaque case label (e.g. 'case-01')."
+            )
+
+        resolved_model = (
+            (model or DEFAULT_FILE_PROVIDER_MODEL).strip() or DEFAULT_FILE_PROVIDER_MODEL
+        )
+        self.name = name
+        self.responses_file = path
+        self.model = resolved_model
+        self.resolved_model = resolved_model
+        self._responses: dict[str, Any] = parsed
+
+    @staticmethod
+    def _candidate_keys(case: CaseSpec, case_index: int | None) -> list[str]:
+        candidates = [case.case_id, opaque_case_label(case, case_index)]
+        if case_index is not None:
+            candidates.append(opaque_case_label(case, None))
+        return list(dict.fromkeys(candidates))
+
+    def _lookup_entry(
+        self,
+        case: CaseSpec,
+        task: str,
+        case_index: int | None,
+    ) -> tuple[str, Any]:
+        keys = self._candidate_keys(case, case_index)
+        task_aliases = (
+            ("eval",) if task == "eval" else ("audit", "audit_writeups", "audit-writeups")
+        )
+        all_task_keys = ("eval", "audit", "audit_writeups", "audit-writeups")
+
+        for key in keys:
+            if key in self._responses:
+                entry = self._responses[key]
+                if isinstance(entry, dict) and any(k in entry for k in all_task_keys):
+                    for alias in task_aliases:
+                        if alias in entry:
+                            return f"{key}.{alias}", entry[alias]
+                    raise KeyError(
+                        f"Missing {task!r} payload under key {key!r} in {self.responses_file}"
+                    )
+                return key, entry
+
+        for alias in task_aliases:
+            bucket = self._responses.get(alias)
+            if isinstance(bucket, dict):
+                for key in keys:
+                    if key in bucket:
+                        return f"{alias}.{key}", bucket[key]
+
+        raise KeyError(
+            f"Missing response for case {case.case_id!r} (tried keys {keys}) "
+            f"in {self.responses_file}"
+        )
+
+    def _load_and_validate(
+        self,
+        case: CaseSpec,
+        prompt: str,
+        model_cls: type[TModel],
+        task: str,
+        raw_dir: Path | None,
+        case_index: int | None,
+    ) -> TModel:
+        prompt_hash = _prompt_sha256(prompt)
+        matched_key = ""
+        try:
+            matched_key, raw_entry = self._lookup_entry(case, task, case_index)
+            if isinstance(raw_entry, str):
+                payload = _extract_json_payload(raw_entry)
+            elif isinstance(raw_entry, dict):
+                payload = raw_entry
+            else:
+                raise ValueError(
+                    f"Response entry {matched_key!r} in {self.responses_file} must be a JSON "
+                    f"object or JSON string, got {type(raw_entry).__name__}"
+                )
+            validated = model_cls.model_validate(payload)
+        except Exception as exc:
+            _save_raw_artifact(
+                raw_dir,
+                case.case_id,
+                task,
+                {
+                    "provider": self.name,
+                    "model": self.resolved_model,
+                    "cli_version": "",
+                    "prompt_hash": prompt_hash,
+                    "argv": [],
+                    "responses_file": str(self.responses_file),
+                    "response_key": matched_key,
+                    "error": str(exc),
+                },
+            )
+            raise
+
+        _save_raw_artifact(
+            raw_dir,
+            case.case_id,
+            task,
+            {
+                **validated.model_dump(),
+                "provider": self.name,
+                "model": self.resolved_model,
+                "cli_version": "",
+                "prompt_hash": prompt_hash,
+                "argv": [],
+                "responses_file": str(self.responses_file),
+                "response_key": matched_key,
+            },
+        )
+        return validated
+
+    def analyze_case(
+        self,
+        case: CaseSpec,
+        raw_dir: Path | None = None,
+        case_index: int | None = None,
+    ) -> ModelAnalysisOutput:
+        prompt = build_eval_prompt(case, case_index=case_index)
+        return self._load_and_validate(
+            case=case,
+            prompt=prompt,
+            model_cls=ModelAnalysisOutput,
+            task="eval",
+            raw_dir=raw_dir,
+            case_index=case_index,
+        )
+
+    def audit_writeup(
+        self,
+        case: CaseSpec,
+        raw_dir: Path | None = None,
+        case_index: int | None = None,
+    ) -> WriteupAuditOutput:
+        prompt = build_writeup_audit_prompt(case, case_index=case_index)
+        return self._load_and_validate(
+            case=case,
+            prompt=prompt,
+            model_cls=WriteupAuditOutput,
+            task="audit",
+            raw_dir=raw_dir,
+            case_index=case_index,
+        )
+
+
+def get_provider(
+    name: str,
+    model: str | None = None,
+    timeout: int = 240,
+    responses_file: Path | str | None = None,
+) -> BenchProvider:
     """Instantiate a benchmark provider by name."""
     if name == "oracle":
         return OracleProvider()
@@ -939,4 +1201,12 @@ def get_provider(name: str, model: str | None = None, timeout: int = 240) -> Ben
         return ClaudeCliProvider(model=model, timeout=timeout)
     if name == "codex-cli":
         return CodexCliProvider(model=model, timeout=timeout)
+    if name == "gemini-antigravity":
+        if responses_file is None or (
+            isinstance(responses_file, str) and not responses_file.strip()
+        ):
+            raise ValueError(
+                "Provider 'gemini-antigravity' requires responses_file (--responses-file)"
+            )
+        return FileResponsesProvider(responses_file=responses_file, model=model, name=name)
     raise ValueError(f"Unknown provider {name!r}; expected one of {AVAILABLE_PROVIDERS}")
