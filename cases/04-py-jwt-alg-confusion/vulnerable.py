@@ -1,4 +1,4 @@
-"""Vulnerable pure-Python JWT verifier trusting header alg and raw kid paths."""
+"""Pure-Python JWT verification module."""
 
 from __future__ import annotations
 
@@ -97,8 +97,7 @@ def verify_jwt(
     expected_alg: str = "RS256",
     now: int | None = None,
 ) -> dict[str, Any]:
-    """Verify a JWT using the header-declared algorithm without pinning expected_alg."""
-    del expected_alg
+    """Verify a JWT token and return its decoded payload dictionary."""
     parts = token.split(".")
     if len(parts) != 3:
         raise ValueError("invalid JWT structure")

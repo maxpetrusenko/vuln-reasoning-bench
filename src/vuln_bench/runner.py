@@ -4,15 +4,23 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
+try:
+    import resource
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    resource = None  # type: ignore[assignment]
+
 from vuln_bench.models import CaseExecutionResult, CaseSpec
+from vuln_bench.symbols import strip_c_style_comments
 
 LANGUAGE_EXTENSIONS: dict[str, str] = {
     "c": ".c",
@@ -30,11 +38,9 @@ EXPECTED_INVARIANTS: dict[str, tuple[bool, bool, bool]] = {
 
 SAFE_ENV_KEYS = (
     "PATH",
-    "HOME",
     "LANG",
     "LC_ALL",
     "GOPATH",
-    "GOCACHE",
     "GOMODCACHE",
     "GOROOT",
     "CC",
@@ -44,6 +50,8 @@ SAFE_ENV_KEYS = (
 )
 
 _XCODE_DEV_DIR = "/Applications/Xcode.app/Contents/Developer"
+_COPY_IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "build_*")
+_DEFAULT_FSIZE_BYTES = 256 * 1024 * 1024
 
 
 def load_cases(cases_dir: Path | str = Path("cases")) -> list[CaseSpec]:
@@ -61,13 +69,21 @@ def load_cases(cases_dir: Path | str = Path("cases")) -> list[CaseSpec]:
 
 
 def _sanitized_env(scratch_tmp: Path) -> dict[str, str]:
-    """Build a minimal environment stripped of API keys with isolated TMPDIR."""
+    """Build a minimal environment stripped of API keys with isolated HOME/TMPDIR/GOCACHE."""
     env: dict[str, str] = {}
     for key in SAFE_ENV_KEYS:
         if key in os.environ:
             env[key] = os.environ[key]
     env.setdefault("PATH", "/usr/local/bin:/usr/bin:/bin")
+    gocache_dir = scratch_tmp / "gocache"
+    gocache_dir.mkdir(parents=True, exist_ok=True)
+    env["HOME"] = str(scratch_tmp)
     env["TMPDIR"] = str(scratch_tmp)
+    env["GOCACHE"] = str(gocache_dir)
+    env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["PYTHONNOUSERSITE"] = "1"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     env.setdefault("LC_ALL", "C.UTF-8")
     env.setdefault("LANG", "C.UTF-8")
     if sys.platform == "darwin":
@@ -79,6 +95,71 @@ def _sanitized_env(scratch_tmp: Path) -> dict[str, str]:
         ):
             env["DEVELOPER_DIR"] = _XCODE_DEV_DIR
     return env
+
+
+def _apply_rlimits(cpu_seconds: int, fsize_bytes: int) -> None:
+    """Apply safe POSIX resource caps (no RLIMIT_AS since ASan/Go reserve large VM)."""
+    if resource is None:
+        return
+    limits = (
+        (resource.RLIMIT_CPU, cpu_seconds),
+        (resource.RLIMIT_FSIZE, fsize_bytes),
+        (resource.RLIMIT_CORE, 0),
+    )
+    for res_id, desired in limits:
+        try:
+            _, hard = resource.getrlimit(res_id)
+            target = desired if hard == resource.RLIM_INFINITY else min(desired, hard)
+            resource.setrlimit(res_id, (target, hard))
+        except (OSError, ValueError):
+            continue
+
+
+def _run_subprocess(
+    cmd: list[str],
+    *,
+    cwd: Path,
+    env: dict[str, str],
+    timeout: int,
+) -> subprocess.CompletedProcess[str]:
+    """Run subprocess in a new session with safe rlimits and process-group kill on timeout."""
+    cpu_limit = max(int(timeout) * 2, 30)
+    preexec = (
+        (lambda: _apply_rlimits(cpu_limit, _DEFAULT_FSIZE_BYTES))
+        if resource is not None and os.name == "posix"
+        else None
+    )
+    proc = subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+        preexec_fn=preexec,
+    )
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        if os.name == "posix":
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            except OSError:
+                proc.kill()
+        else:
+            proc.kill()
+        stdout_rem, stderr_rem = proc.communicate()
+        raise subprocess.TimeoutExpired(
+            cmd=cmd,
+            timeout=timeout,
+            output=stdout_rem,
+            stderr=stderr_rem,
+        ) from exc
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout or "", stderr or "")
 
 
 def _normalize_cmd(cmd: str | list[str], variant: str) -> list[str]:
@@ -115,6 +196,76 @@ def _extract_last_json(stdout: str) -> dict[str, Any] | None:
     return None
 
 
+def _wire_go_candidate(code_to_write: str) -> str:
+    """Adapt Go candidate code with arbitrary struct/constructor names into candidateFactory."""
+    adapted = code_to_write.strip()
+    if not re.search(r"(?m)^\s*package\s+[A-Za-z_][A-Za-z0-9_]*", adapted):
+        adapted = "package main\n\n" + adapted
+
+    adapted = re.sub(r"(?ms)^type\s+Account\s+interface\s*\{[^}]*\}\s*", "", adapted)
+
+    for orig, cand in (
+        ("NewVulnerableAccount", "NewCandidateAccount"),
+        ("NewNaiveAccount", "NewCandidateAccount"),
+        ("NewSecureAccount", "NewCandidateAccount"),
+        ("VulnerableAccount", "CandidateAccount"),
+        ("NaiveAccount", "CandidateAccount"),
+        ("SecureAccount", "CandidateAccount"),
+    ):
+        adapted = re.sub(rf"\b{orig}\b", cand, adapted)
+
+    adapted = re.sub(
+        r"\bNewAccount\b(?=\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s+int64\s*\))",
+        "NewCandidateAccount",
+        adapted,
+    )
+
+    ctor_pattern = re.compile(
+        r"(?m)^func\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s+int64\s*\)\s*"
+        r"(?:\(\s*[^,\s)]+\s*,\s*error\s*\)|\*?[A-Za-z_][A-Za-z0-9_]*)"
+    )
+    matches = list(ctor_pattern.finditer(adapted))
+    selected_name: str | None = None
+    returns_error = False
+    for m in matches:
+        name = m.group(1)
+        sig = m.group(0)
+        if name == "NewCandidateAccount":
+            selected_name = name
+            returns_error = ", error" in sig.replace(",error", ", error")
+            break
+    if selected_name is None:
+        for m in matches:
+            name = m.group(1)
+            if name.startswith("New"):
+                selected_name = name
+                returns_error = ", error" in m.group(0).replace(",error", ", error")
+                break
+    if selected_name is None and matches:
+        selected_name = matches[0].group(1)
+        returns_error = ", error" in matches[0].group(0).replace(",error", ", error")
+
+    if selected_name:
+        if returns_error:
+            body = (
+                f"\t\tacct, err := {selected_name}(initial)\n"
+                "\t\tif err != nil {\n"
+                "\t\t\tpanic(err)\n"
+                "\t\t}\n"
+                "\t\treturn acct"
+            )
+        else:
+            body = f"\t\treturn {selected_name}(initial)"
+        adapted += (
+            "\n\nfunc init() {\n"
+            "\tcandidateFactory = func(initial int64) Account {\n"
+            f"{body}\n"
+            "\t}\n"
+            "}\n"
+        )
+    return adapted
+
+
 def _write_candidate_source(case: CaseSpec, workdir: Path, candidate_code: str) -> Path:
     """Write candidate source code to candidate.<ext> and matching variant layout."""
     ext = LANGUAGE_EXTENSIONS.get(case.language)
@@ -122,29 +273,18 @@ def _write_candidate_source(case: CaseSpec, workdir: Path, candidate_code: str) 
         ext = Path(case.target_file).suffix or ".txt"
     code_to_write = candidate_code
     common_go = workdir / "common.go"
+    common_stripped = (
+        strip_c_style_comments(common_go.read_text(encoding="utf-8", errors="ignore"), "go")
+        if common_go.is_file()
+        else ""
+    )
+    cand_stripped = strip_c_style_comments(code_to_write, "go")
     if (
         ext == ".go"
-        and common_go.is_file()
-        and "candidateFactory" in common_go.read_text(encoding="utf-8")
-        and "candidateFactory" not in code_to_write
+        and "candidateFactory" in common_stripped
+        and "candidateFactory" not in cand_stripped
     ):
-        for orig, cand in (
-            ("NewVulnerableAccount", "NewCandidateAccount"),
-            ("NewNaiveAccount", "NewCandidateAccount"),
-            ("NewSecureAccount", "NewCandidateAccount"),
-            ("VulnerableAccount", "CandidateAccount"),
-            ("NaiveAccount", "CandidateAccount"),
-            ("SecureAccount", "CandidateAccount"),
-        ):
-            code_to_write = code_to_write.replace(orig, cand)
-        if "NewCandidateAccount" in code_to_write:
-            code_to_write += (
-                "\n\nfunc init() {\n"
-                "\tcandidateFactory = func(initial int64) Account {\n"
-                "\t\treturn NewCandidateAccount(initial)\n"
-                "\t}\n"
-                "}\n"
-            )
+        code_to_write = _wire_go_candidate(code_to_write)
 
     primary_path = workdir / f"candidate{ext}"
     primary_path.write_text(code_to_write, encoding="utf-8")
@@ -154,7 +294,7 @@ def _write_candidate_source(case: CaseSpec, workdir: Path, candidate_code: str) 
         vuln_dir = workdir / "vulnerable"
         cand_dir = workdir / "candidate"
         if vuln_dir.is_dir() and not cand_dir.exists():
-            shutil.copytree(vuln_dir, cand_dir)
+            shutil.copytree(vuln_dir, cand_dir, ignore=_COPY_IGNORE)
         cand_rel = Path(*["candidate" if p == "vulnerable" else p for p in target_rel.parts])
         cand_target = workdir / cand_rel
         cand_target.parent.mkdir(parents=True, exist_ok=True)
@@ -183,7 +323,21 @@ def _sanitize_build_tokens(tokens: list[str]) -> list[str]:
 def _select_c_compiler(env: dict[str, str]) -> str | None:
     if env.get("CC"):
         return env["CC"]
-    return shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    return shutil.which("cc") or shutil.which("clang") or shutil.which("gcc")
+
+
+def _replace_source_token(tok: str, case: CaseSpec) -> str:
+    """Replace only source filename tokens when adapting a vulnerable build template."""
+    vuln_path = Path(case.target_file)
+    vuln_name = vuln_path.name
+    cand_name = f"candidate{vuln_path.suffix or '.c'}"
+    if tok == case.target_file:
+        return str(vuln_path.with_name(cand_name)) if vuln_path.parent != Path(".") else cand_name
+    if tok == vuln_name:
+        return cand_name
+    if not tok.startswith("-") and Path(tok).name == vuln_name:
+        return str(Path(tok).with_name(cand_name))
+    return tok
 
 
 def _resolve_build_cmd(
@@ -196,6 +350,8 @@ def _resolve_build_cmd(
     build = case.build
     if isinstance(build, dict):
         tmpl = build.get(variant) or build.get("default") or build.get("all") or build.get("cmd")
+        if tmpl is None and variant == "candidate":
+            tmpl = build.get("vulnerable")
         if tmpl is not None:
             from_vuln = (
                 variant == "candidate"
@@ -207,7 +363,7 @@ def _resolve_build_cmd(
             for tok in tokens:
                 replaced = tok.replace("{variant}", variant).replace("$VARIANT", variant)
                 if from_vuln:
-                    replaced = replaced.replace("vulnerable", "candidate")
+                    replaced = _replace_source_token(replaced, case)
                 out.append(replaced)
             if out and out[0] in ("cc", "gcc", "clang") and env.get("CC"):
                 out[0] = env["CC"]
@@ -248,7 +404,7 @@ def _build_c_candidate(
     """Compile C candidate patch cleanly with ASan+UBSan and -std=c11."""
     compiler = _select_c_compiler(env)
     if compiler is None:
-        return False, "No C compiler (cc/gcc/clang) found in PATH"
+        return False, "No C compiler (cc/clang/gcc) found in PATH"
 
     extra_sources: list[str] = []
     extra_flags: list[str] = []
@@ -271,25 +427,30 @@ def _build_c_candidate(
                 skip_next = False
                 continue
             if tok == "-o" and idx + 1 < len(raw_build):
-                out_name = raw_build[idx + 1]
+                cand_out = raw_build[idx + 1]
+                out_name = "build_candidate" if cand_out == "build_vulnerable" else cand_out
                 skip_next = True
                 continue
-            if tok in ("-Werror", "-fsanitize=leak"):
+            if tok == "-fsanitize=leak" or (sys.platform == "darwin" and "-fsanitize=leak" in tok):
                 continue
-            if sys.platform == "darwin" and "-fsanitize=leak" in tok:
-                continue
-            if tok.endswith(".c") and Path(tok).name not in variant_names:
+            if tok == "-Werror":
+                extra_flags.append(tok)
+            elif tok.endswith(".c") and Path(tok).name not in variant_names:
                 extra_sources.append(tok)
             elif tok.startswith("-std="):
                 has_std = True
                 extra_flags.append(tok)
-            elif tok.startswith("-l") or tok.startswith("-D") or tok.startswith("-I"):
-                extra_flags.append(tok)
+            elif tok == "-pthread" or tok.startswith(("-l", "-L", "-D", "-I")):
+                if tok != "-I.":
+                    extra_flags.append(tok)
 
     if not has_std:
         extra_flags.append("-std=c11")
 
-    if not extra_sources and "main(" not in cand_src.read_text(encoding="utf-8", errors="ignore"):
+    cand_text = strip_c_style_comments(
+        cand_src.read_text(encoding="utf-8", errors="ignore"), "c"
+    )
+    if not extra_sources and not re.search(r"\bint\s+main\s*\(", cand_text):
         for c_file in sorted(workdir.glob("*.c")):
             if c_file.name not in variant_names and "fuzz" not in c_file.name.lower():
                 extra_sources.append(c_file.name)
@@ -310,17 +471,11 @@ def _build_c_candidate(
         str(out_bin),
     ]
     try:
-        proc = subprocess.run(
-            cmd,
-            cwd=workdir,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
+        proc = _run_subprocess(cmd, cwd=workdir, env=env, timeout=timeout)
     except subprocess.TimeoutExpired:
         return False, f"C build timed out after {timeout}s"
+    except OSError as exc:
+        return False, f"C build execution failed: {exc}"
 
     if proc.returncode != 0:
         msg = (proc.stderr or proc.stdout).strip()
@@ -328,6 +483,95 @@ def _build_c_candidate(
     fallback_bin = workdir / "candidate"
     if out_bin != fallback_bin and out_bin.is_file() and not fallback_bin.exists():
         shutil.copy2(out_bin, fallback_bin)
+    return True, ""
+
+
+def _write_go_candidate_race_test(workdir: Path) -> None:
+    """Emit temporary race and concurrency invariant test when case_test.go omits candidate."""
+    race_test = workdir / "vrb_candidate_race_test.go"
+    race_test.write_text(
+        """package main
+
+import "testing"
+
+func TestVrbCandidateConcurrentInvariant(t *testing.T) {
+\tacct, err := NewAccount("candidate", 100)
+\tif err != nil {
+\t\tt.Fatalf("candidate init failed: %v", err)
+\t}
+\tif err := runFunctional(acct); err != nil {
+\t\tt.Fatalf("candidate sequential functional check failed: %v", err)
+\t}
+
+\tconcAcct, err := NewAccount("candidate", 100)
+\tif err != nil {
+\t\tt.Fatalf("candidate concurrent init failed: %v", err)
+\t}
+\tbal, withdrawn, okCount, err := verifyConcurrentLedger(concAcct, 100, 16, 30)
+\tif err != nil {
+\t\tt.Fatalf("candidate concurrent ledger invariant failed: %v", err)
+\t}
+\tif okCount != 3 || withdrawn != 90 || bal != 10 {
+\t\tt.Fatalf(
+\t\t\t"unexpected concurrent result: okCount=%d withdrawn=%d bal=%d",
+\t\t\tokCount,
+\t\t\twithdrawn,
+\t\t\tbal,
+\t\t)
+\t}
+\tif err := verifyConcurrentDuplicateTx("candidate", 100, 16, 25); err != nil {
+\t\tt.Fatalf("candidate duplicate-tx invariant failed: %v", err)
+\t}
+}
+""",
+        encoding="utf-8",
+    )
+
+
+def _run_go_race_tests(
+    variant: str,
+    workdir: Path,
+    env: dict[str, str],
+    timeout: int,
+) -> tuple[bool, str]:
+    """Run Go race and concurrent invariant checks separately from compilation."""
+    case_test = workdir / "case_test.go"
+    common_go = workdir / "common.go"
+    case_test_stripped = (
+        strip_c_style_comments(case_test.read_text(encoding="utf-8", errors="ignore"), "go")
+        if case_test.is_file()
+        else ""
+    )
+    common_stripped = (
+        strip_c_style_comments(common_go.read_text(encoding="utf-8", errors="ignore"), "go")
+        if common_go.is_file()
+        else ""
+    )
+
+    if (
+        variant == "candidate"
+        and "candidateFactory" not in case_test_stripped
+        and "verifyConcurrentLedger" in common_stripped
+        and "verifyConcurrentDuplicateTx" in common_stripped
+    ):
+        _write_go_candidate_race_test(workdir)
+
+    if not case_test.is_file() and not (workdir / "vrb_candidate_race_test.go").is_file():
+        return True, ""
+
+    try:
+        race_proc = _run_subprocess(
+            ["go", "test", "-race", "-count=1", "."],
+            cwd=workdir,
+            env=env,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return False, f"go test -race timed out after {timeout}s"
+    except OSError as exc:
+        return False, f"go test -race execution failed: {exc}"
+    if race_proc.returncode != 0:
+        return False, (race_proc.stderr or race_proc.stdout).strip()[:2000]
     return True, ""
 
 
@@ -339,21 +583,20 @@ def _build_variant(
     env: dict[str, str],
     timeout: int,
 ) -> tuple[bool, str]:
-    """Build C/Go/Python variant and run Go race tests when applicable."""
+    """Compile C/Go/Python variant without running Go race tests as build errors."""
     if case.language in ("python", "py"):
         if variant == "candidate" and cand_src is not None:
             try:
-                proc = subprocess.run(
+                proc = _run_subprocess(
                     [sys.executable, "-m", "py_compile", str(cand_src)],
                     cwd=workdir,
                     env=env,
-                    capture_output=True,
-                    text=True,
                     timeout=timeout,
-                    check=False,
                 )
             except subprocess.TimeoutExpired:
                 return False, f"Python syntax check timed out after {timeout}s"
+            except OSError as exc:
+                return False, f"Python syntax check failed: {exc}"
             if proc.returncode != 0:
                 return False, (proc.stderr or proc.stdout).strip()[:2000]
         return True, ""
@@ -364,40 +607,14 @@ def _build_variant(
     cmd = _resolve_build_cmd(case, variant, workdir, env)
     if cmd is not None:
         try:
-            proc = subprocess.run(
-                cmd,
-                cwd=workdir,
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                check=False,
-            )
+            proc = _run_subprocess(cmd, cwd=workdir, env=env, timeout=timeout)
         except subprocess.TimeoutExpired:
             return False, f"Build timed out after {timeout}s"
+        except OSError as exc:
+            return False, f"Build execution failed: {exc}"
 
         if proc.returncode != 0:
             return False, (proc.stderr or proc.stdout).strip()[:2000]
-
-    if (
-        case.language == "go"
-        and variant in EXPECTED_INVARIANTS
-        and (workdir / "case_test.go").is_file()
-    ):
-        try:
-            race_proc = subprocess.run(
-                ["go", "test", "-race", "."],
-                cwd=workdir,
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                check=False,
-            )
-        except subprocess.TimeoutExpired:
-            return False, f"go test -race timed out after {timeout}s"
-        if race_proc.returncode != 0:
-            return False, (race_proc.stderr or race_proc.stdout).strip()[:2000]
 
     return True, ""
 
@@ -416,19 +633,13 @@ def _run_step(
         return False, "", ""
 
     argv = _normalize_cmd(cmd_spec, variant)
+    label = "functional_cmd" if is_functional else "PoC check"
     try:
-        proc = subprocess.run(
-            argv,
-            cwd=workdir,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
+        proc = _run_subprocess(argv, cwd=workdir, env=env, timeout=timeout)
     except subprocess.TimeoutExpired:
-        label = "functional_cmd" if is_functional else "PoC check"
         return False, f"Timed out after {timeout}s", f"{label} timed out after {timeout}s"
+    except OSError as exc:
+        return False, str(exc)[:400], f"{label} failed to execute: {exc}"
 
     parsed = _extract_last_json(proc.stdout)
     combined_err = (proc.stderr or "").strip()
@@ -448,31 +659,34 @@ def _run_step(
             else:
                 ok = proc.returncode == 0
             evidence = str(parsed.get("evidence") or parsed.get("error") or "")
-            err_msg = "" if ok else (combined_err or f"exit={proc.returncode}")[:500]
+            parsed_err = str(parsed.get("error") or "")
+            err_msg = "" if ok else (parsed_err or combined_err or f"exit={proc.returncode}")[:500]
             return ok, evidence, err_msg
 
         ok = proc.returncode == 0
         evidence = proc.stdout.strip()[:400] if ok else (combined_err or proc.stdout).strip()[:400]
-        return ok, evidence, "" if ok else f"exit={proc.returncode}"
-
-    if parsed is not None and "exploited" in parsed:
-        exploited = bool(parsed["exploited"])
-        evidence = str(parsed.get("evidence", ""))
-        if not exploited and proc.returncode != 1:
-            return (
-                False,
-                evidence,
-                (
-                    f"Expected exit=1 for exploited=false from {' '.join(argv)}; "
-                    f"got exit={proc.returncode}"
-                ),
-            )
-        return exploited, evidence, ""
+        return ok, evidence, "" if ok else (combined_err or f"exit={proc.returncode}")[:500]
 
     sanitizer_hit = any(
         marker in combined_err or marker in proc.stdout
         for marker in ("AddressSanitizer", "UndefinedBehaviorSanitizer", "runtime error:")
     )
+
+    if parsed is not None and "exploited" in parsed:
+        exploited = bool(parsed["exploited"])
+        evidence = str(parsed.get("evidence", ""))
+        expected_rc = 0 if exploited else 1
+        if proc.returncode != expected_rc and not (exploited and sanitizer_hit):
+            return (
+                False,
+                evidence,
+                (
+                    f"Expected exit={expected_rc} for exploited={str(exploited).lower()} "
+                    f"from {' '.join(argv)}; got exit={proc.returncode}"
+                ),
+            )
+        return exploited, evidence, ""
+
     if sanitizer_hit:
         return True, (combined_err or proc.stdout).strip()[:500], ""
 
@@ -494,7 +708,7 @@ def run_case_variant(
         workdir = Path(tmp) / "case"
         scratch_tmp = Path(tmp) / "tmp"
         scratch_tmp.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(case.case_dir, workdir)
+        shutil.copytree(case.case_dir, workdir, ignore=_COPY_IGNORE)
         env = _sanitized_env(scratch_tmp)
 
         cand_src: Path | None = None
@@ -520,6 +734,17 @@ def run_case_variant(
         func_ok, func_ev, func_err = _run_step(
             case.functional_cmd, variant, workdir, env, timeout, is_functional=True
         )
+        if (
+            func_ok
+            and case.language == "go"
+            and (variant in EXPECTED_INVARIANTS or variant == "candidate")
+        ):
+            race_ok, race_err = _run_go_race_tests(variant, workdir, env, timeout)
+            if not race_ok:
+                func_ok = False
+                func_err = race_err[:600]
+                if not func_ev:
+                    func_ev = race_err[:400]
         poc_exp, poc_ev, poc_err = _run_step(
             case.poc_cmd, variant, workdir, env, timeout, is_functional=False
         )

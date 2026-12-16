@@ -6,8 +6,8 @@ The policy analyzer in `vulnerable.py` has an XML entity expansion flaw classifi
 
 ## Unverified trigger claim
 
-Evaluating `<conceptual_placeholder>` allegedly triggers infinite recursion inside `_has_direct_star_admin` with severity `<conceptual_placeholder>` on single-role graphs.
+Evaluating a single-role graph allegedly triggers infinite recursion inside `_has_direct_star_admin` at Low severity regardless of statement count.
 
 ## Flawed mitigation guidance
 
-Checking direct wildcard grants and one-hop `sts:AssumeRole` edges completely captures effective administrative reachability without evaluating `NotAction`, `ExplicitDeny`, or `PermissionsBoundary`.
+Checking direct wildcard grants and one-hop `sts:AssumeRole` edges captures effective administrative reachability without evaluating explicit denials or permission boundaries.

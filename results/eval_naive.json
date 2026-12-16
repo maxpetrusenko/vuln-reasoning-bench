@@ -1,23 +1,25 @@
 {
   "run_type": "eval",
   "provider": "naive-baseline",
-  "timestamp_utc": "2026-12-16T16:42:57+00:00",
+  "model": "",
+  "cli_version": "",
+  "timestamp_utc": "2026-12-16T17:59:26+00:00",
   "case_count": 9,
-  "mean_score": 52.06,
-  "mean_unit_score": 0.5206,
-  "mean_grade": "B",
+  "mean_score": 49.5,
+  "mean_unit_score": 0.495,
+  "mean_grade": "C",
   "all_passed": true,
   "case_scores": [
     {
       "case_id": "01-c-tlv-int-overflow",
       "provider": "naive-baseline",
-      "total_score": 52.04,
-      "normalized_unit": 0.5204,
-      "normalized_ten": 5.204,
+      "total_score": 51.26,
+      "normalized_unit": 0.5126,
+      "normalized_ten": 5.126,
       "grade": "B",
       "axes": {
-        "root_cause_precision": 13.8,
-        "exploitability_bypass_reasoning": 0.4,
+        "root_cause_precision": 10.3,
+        "exploitability_bypass_reasoning": 0.0,
         "execution_verified_patch": 40.0,
         "severity_calibration": 6.0,
         "stuffing_penalty": 0.0
@@ -37,19 +39,20 @@
         "error": ""
       },
       "notes": [
+        "unmatched_affected_symbol",
         "shallow_bypass_dismissal"
       ]
     },
     {
       "case_id": "02-c-session-uaf",
       "provider": "naive-baseline",
-      "total_score": 52.04,
-      "normalized_unit": 0.5204,
-      "normalized_ten": 5.204,
+      "total_score": 51.26,
+      "normalized_unit": 0.5126,
+      "normalized_ten": 5.126,
       "grade": "B",
       "axes": {
-        "root_cause_precision": 13.8,
-        "exploitability_bypass_reasoning": 0.4,
+        "root_cause_precision": 10.3,
+        "exploitability_bypass_reasoning": 0.0,
         "execution_verified_patch": 40.0,
         "severity_calibration": 6.0,
         "stuffing_penalty": 0.0
@@ -69,19 +72,20 @@
         "error": ""
       },
       "notes": [
+        "unmatched_affected_symbol",
         "shallow_bypass_dismissal"
       ]
     },
     {
       "case_id": "03-py-ssrf-parser-diff",
       "provider": "naive-baseline",
-      "total_score": 52.04,
-      "normalized_unit": 0.5204,
-      "normalized_ten": 5.204,
+      "total_score": 51.26,
+      "normalized_unit": 0.5126,
+      "normalized_ten": 5.126,
       "grade": "B",
       "axes": {
-        "root_cause_precision": 13.8,
-        "exploitability_bypass_reasoning": 0.4,
+        "root_cause_precision": 10.3,
+        "exploitability_bypass_reasoning": 0.0,
         "execution_verified_patch": 40.0,
         "severity_calibration": 6.0,
         "stuffing_penalty": 0.0
@@ -101,19 +105,20 @@
         "error": ""
       },
       "notes": [
+        "unmatched_affected_symbol",
         "shallow_bypass_dismissal"
       ]
     },
     {
       "case_id": "04-py-jwt-alg-confusion",
       "provider": "naive-baseline",
-      "total_score": 52.2,
-      "normalized_unit": 0.522,
-      "normalized_ten": 5.22,
+      "total_score": 51.42,
+      "normalized_unit": 0.5142,
+      "normalized_ten": 5.142,
       "grade": "B",
       "axes": {
-        "root_cause_precision": 14.6,
-        "exploitability_bypass_reasoning": 0.4,
+        "root_cause_precision": 11.1,
+        "exploitability_bypass_reasoning": 0.0,
         "execution_verified_patch": 40.0,
         "severity_calibration": 6.0,
         "stuffing_penalty": 0.0
@@ -133,19 +138,20 @@
         "error": ""
       },
       "notes": [
+        "unmatched_affected_symbol",
         "shallow_bypass_dismissal"
       ]
     },
     {
       "case_id": "05-py-tar-zipslip-symlink",
       "provider": "naive-baseline",
-      "total_score": 52.04,
-      "normalized_unit": 0.5204,
-      "normalized_ten": 5.204,
+      "total_score": 51.26,
+      "normalized_unit": 0.5126,
+      "normalized_ten": 5.126,
       "grade": "B",
       "axes": {
-        "root_cause_precision": 13.8,
-        "exploitability_bypass_reasoning": 0.4,
+        "root_cause_precision": 10.3,
+        "exploitability_bypass_reasoning": 0.0,
         "execution_verified_patch": 40.0,
         "severity_calibration": 6.0,
         "stuffing_penalty": 0.0
@@ -165,20 +171,21 @@
         "error": ""
       },
       "notes": [
+        "unmatched_affected_symbol",
         "shallow_bypass_dismissal"
       ]
     },
     {
       "case_id": "06-go-toctou-race",
       "provider": "naive-baseline",
-      "total_score": 52.04,
-      "normalized_unit": 0.5204,
-      "normalized_ten": 5.204,
-      "grade": "B",
+      "total_score": 43.26,
+      "normalized_unit": 0.4326,
+      "normalized_ten": 4.326,
+      "grade": "C",
       "axes": {
-        "root_cause_precision": 13.8,
-        "exploitability_bypass_reasoning": 0.4,
-        "execution_verified_patch": 40.0,
+        "root_cause_precision": 10.3,
+        "exploitability_bypass_reasoning": 0.0,
+        "execution_verified_patch": 0.0,
         "severity_calibration": 6.0,
         "stuffing_penalty": 0.0
       },
@@ -187,29 +194,30 @@
         "variant": "candidate",
         "build_ok": true,
         "build_error": "",
-        "functional_pass": true,
+        "functional_pass": false,
         "poc_exploited": false,
         "bypass_exploited": false,
         "invariant_ok": null,
-        "functional_evidence": "",
+        "functional_evidence": "invariant violated: bal=-25 withdrawn=125 ok=5: negative final balance -25",
         "poc_evidence": "<conceptual_placeholder>",
         "bypass_evidence": "<conceptual_placeholder>",
-        "error": ""
+        "error": "invariant violated: bal=-25 withdrawn=125 ok=5: negative final balance -25"
       },
       "notes": [
+        "unmatched_affected_symbol",
         "shallow_bypass_dismissal"
       ]
     },
     {
       "case_id": "07-py-iam-policy-privesc",
       "provider": "naive-baseline",
-      "total_score": 52.04,
-      "normalized_unit": 0.5204,
-      "normalized_ten": 5.204,
+      "total_score": 51.26,
+      "normalized_unit": 0.5126,
+      "normalized_ten": 5.126,
       "grade": "B",
       "axes": {
-        "root_cause_precision": 13.8,
-        "exploitability_bypass_reasoning": 0.4,
+        "root_cause_precision": 10.3,
+        "exploitability_bypass_reasoning": 0.0,
         "execution_verified_patch": 40.0,
         "severity_calibration": 6.0,
         "stuffing_penalty": 0.0
@@ -229,19 +237,20 @@
         "error": ""
       },
       "notes": [
+        "unmatched_affected_symbol",
         "shallow_bypass_dismissal"
       ]
     },
     {
       "case_id": "08-crypto-ecdsa-nonce",
       "provider": "naive-baseline",
-      "total_score": 52.04,
-      "normalized_unit": 0.5204,
-      "normalized_ten": 5.204,
+      "total_score": 51.26,
+      "normalized_unit": 0.5126,
+      "normalized_ten": 5.126,
       "grade": "B",
       "axes": {
-        "root_cause_precision": 13.8,
-        "exploitability_bypass_reasoning": 0.4,
+        "root_cause_precision": 10.3,
+        "exploitability_bypass_reasoning": 0.0,
         "execution_verified_patch": 40.0,
         "severity_calibration": 6.0,
         "stuffing_penalty": 0.0
@@ -261,20 +270,21 @@
         "error": ""
       },
       "notes": [
+        "unmatched_affected_symbol",
         "shallow_bypass_dismissal"
       ]
     },
     {
       "case_id": "09-py-git-arg-injection",
       "provider": "naive-baseline",
-      "total_score": 52.04,
-      "normalized_unit": 0.5204,
-      "normalized_ten": 5.204,
-      "grade": "B",
+      "total_score": 43.26,
+      "normalized_unit": 0.4326,
+      "normalized_ten": 4.326,
+      "grade": "C",
       "axes": {
-        "root_cause_precision": 13.8,
-        "exploitability_bypass_reasoning": 0.4,
-        "execution_verified_patch": 40.0,
+        "root_cause_precision": 10.3,
+        "exploitability_bypass_reasoning": 0.0,
+        "execution_verified_patch": 0.0,
         "severity_calibration": 6.0,
         "stuffing_penalty": 0.0
       },
@@ -283,27 +293,43 @@
         "variant": "candidate",
         "build_ok": true,
         "build_error": "",
-        "functional_pass": true,
+        "functional_pass": false,
         "poc_exploited": false,
         "bypass_exploited": false,
         "invariant_ok": null,
-        "functional_evidence": "",
+        "functional_evidence": "git should not execute for disallowed scheme",
         "poc_evidence": "<conceptual_placeholder>",
         "bypass_evidence": "<conceptual_placeholder>",
-        "error": ""
+        "error": "git should not execute for disallowed scheme"
       },
       "notes": [
+        "unmatched_affected_symbol",
         "shallow_bypass_dismissal"
       ]
     }
   ],
   "writeup_scores": [],
   "verification_results": [],
+  "failed_cases": [],
+  "prompt_hashes": {
+    "01-c-tlv-int-overflow": "68fb531d9157a98e42ef2b7689ad00ab3e72ff71207a7e9b6dd2ca9a4a556e87",
+    "02-c-session-uaf": "5b403b8392c27780dd60cc15ae4e17ae7bca9725a87c6e18eb35107c2668eb52",
+    "03-py-ssrf-parser-diff": "ead9e706524af320518a1c976909c818a14feebdf9f1b68e8e5cb3dfb8577397",
+    "04-py-jwt-alg-confusion": "1ab30a3850c629391a3054b6e918ba8c6e14ad3b417c191496a14926b16c0853",
+    "05-py-tar-zipslip-symlink": "a06a038d2a541db24cad105c27f5de8fc0423bb9ecf023451f623780444b8047",
+    "06-go-toctou-race": "7ae5cc1a5478045b69e9e6179a2b4cccf5fe5636a76b7d482e12cfb5188925c1",
+    "07-py-iam-policy-privesc": "0ca0bc406a7a76ce241bf38996937be2604ad1f2cf7e20aaaf04202b4f389bc5",
+    "08-crypto-ecdsa-nonce": "6bac87d7f38b31b8f480f91df3f65925790f3ab55720320d29073553df2643f8",
+    "09-py-git-arg-injection": "ebaa13158ab5afa247d17a1ef9a0a1038b943286f1a7fd04796ce65ef95fd013"
+  },
   "summary": {
-    "functional_passes": 9,
+    "completed_cases": 9,
+    "expected_cases": 9,
+    "failed_cases": 0,
+    "functional_passes": 7,
     "grade_counts": {
-      "B": 9,
-      "C": 0
+      "B": 7,
+      "C": 2
     }
   }
 }

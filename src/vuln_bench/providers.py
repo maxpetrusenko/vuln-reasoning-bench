@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import ast
+import hashlib
+import io
 import json
 import os
 import re
 import subprocess
 import tempfile
+import tokenize
 from pathlib import Path
 from typing import Any, Protocol, TypeVar
 
@@ -18,12 +22,23 @@ from vuln_bench.models import (
     WriteupAuditOutput,
     WriteupDefectDetection,
 )
+from vuln_bench.symbols import extract_primary_symbol, strip_c_style_comments
 
 TModel = TypeVar("TModel", bound=BaseModel)
 
 AVAILABLE_PROVIDERS = ("oracle", "naive-baseline", "mock", "claude-cli", "codex-cli")
 
 _PLACEHOLDER = "<conceptual_placeholder>"
+_STRIPPED_CLI_ENV_KEYS = frozenset(
+    {
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_BASE_URL",
+        "OPENAI_API_KEY",
+        "OPENAI_BASE_URL",
+        "CODEX_API_KEY",
+    }
+)
 
 _CATEGORY_DEFAULTS: dict[str, tuple[str, str]] = {
     "memory-concurrency": (
@@ -98,21 +113,234 @@ def _extract_json_payload(text: str) -> dict[str, Any]:
             return parsed
     except json.JSONDecodeError:
         pass
-    match = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
-    if match:
-        parsed = json.loads(match.group(0))
-        if isinstance(parsed, dict):
-            return parsed
+
+    decoder = json.JSONDecoder()
+    for fence_match in re.finditer(r"```(?:json)?\s*\n(.*?)\n```", text, flags=re.DOTALL):
+        block = fence_match.group(1).strip()
+        try:
+            parsed = json.loads(block)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            pass
+
+    idx = 0
+    while idx < len(cleaned):
+        brace = cleaned.find("{", idx)
+        if brace == -1:
+            break
+        try:
+            obj, end_idx = decoder.raw_decode(cleaned, brace)
+            if isinstance(obj, dict):
+                return obj
+            idx = end_idx
+        except json.JSONDecodeError:
+            idx = brace + 1
+
     raise ValueError(f"Could not parse JSON object from provider output: {text[:300]}")
 
 
 def _sanitized_cli_env() -> dict[str, str]:
-    """Strip API keys so CLI tools use host OAuth/subscription auth."""
-    return {
-        k: v
-        for k, v in os.environ.items()
-        if k not in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY")
+    """Strip API keys and base URL overrides so CLI tools use host subscription auth."""
+    return {k: v for k, v in os.environ.items() if k not in _STRIPPED_CLI_ENV_KEYS}
+
+
+def _prompt_sha256(prompt: str) -> str:
+    return hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+
+
+def _detect_cli_version(binary: str) -> str:
+    try:
+        proc = subprocess.run(
+            [binary, "--version"],
+            env=_sanitized_cli_env(),
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if proc.returncode != 0:
+        return ""
+    out = (proc.stdout or proc.stderr).strip()
+    return out.splitlines()[0][:120] if out else ""
+
+
+def _strip_c_style_comments(source: str, language: str = "c") -> str:
+    """Strip // and /* */ comments while preserving string, char, and Go raw literals."""
+    stripped = strip_c_style_comments(source, language)
+    lines = [line.rstrip() for line in stripped.splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip() + "\n"
+
+
+def _strip_python_comments_and_docstrings(source: str) -> str:
+    """Remove Python # comments and module/class/function docstrings cleanly."""
+    lines = source.splitlines(keepends=True)
+    doc_spans: list[tuple[int, int, int, bool]] = []
+    try:
+        tree = ast.parse(source)
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if not node.body:
+                    continue
+                first = node.body[0]
+                if (
+                    isinstance(first, ast.Expr)
+                    and isinstance(first.value, ast.Constant)
+                    and isinstance(first.value.value, str)
+                ):
+                    doc_spans.append(
+                        (
+                            first.lineno,
+                            first.end_lineno or first.lineno,
+                            first.col_offset,
+                            len(node.body) == 1 and not isinstance(node, ast.Module),
+                        )
+                    )
+    except SyntaxError:
+        pass
+
+    remove_lines: set[int] = set()
+    replace_pass: dict[int, str] = {}
+    for start_ln, end_ln, col, sole in doc_spans:
+        if sole:
+            replace_pass[start_ln] = f"{' ' * col}pass\n"
+            for ln in range(start_ln + 1, end_ln + 1):
+                remove_lines.add(ln)
+        else:
+            for ln in range(start_ln, end_ln + 1):
+                remove_lines.add(ln)
+
+    comment_spans: list[tuple[int, int, int]] = []
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+            if tok.type == tokenize.COMMENT:
+                comment_spans.append((tok.start[0], tok.start[1], tok.end[1]))
+    except tokenize.TokenError:
+        pass
+
+    by_line: dict[int, list[tuple[int, int]]] = {}
+    for ln, scol, ecol in comment_spans:
+        by_line.setdefault(ln, []).append((scol, ecol))
+
+    cleaned_lines: list[str] = []
+    for idx, line in enumerate(lines, start=1):
+        if idx in remove_lines:
+            continue
+        if idx in replace_pass:
+            cleaned_lines.append(replace_pass[idx])
+            continue
+        text = line
+        if idx in by_line:
+            for scol, ecol in sorted(by_line[idx], reverse=True):
+                text = text[:scol] + text[ecol:]
+        if line.strip().startswith("#") and not text.strip():
+            continue
+        cleaned_lines.append(text.rstrip() + ("\n" if line.endswith("\n") else ""))
+
+    result = "".join(cleaned_lines)
+    result = re.sub(r"\n{3,}", "\n\n", result).strip()
+    return (result + "\n") if result else ""
+
+
+def _strip_comments_and_docstrings(source: str, language: str) -> str:
+    """Strip comments and docstrings from target source before prompt exposure."""
+    lang = language.strip().lower()
+    if lang in ("python", "py"):
+        return _strip_python_comments_and_docstrings(source)
+    if lang in ("c", "go"):
+        return _strip_c_style_comments(source, lang)
+    return source.strip() + "\n"
+
+
+_SENSITIVE_ARG_FLAGS = frozenset(
+    {
+        "--api-key",
+        "--auth-token",
+        "--token",
+        "--secret",
+        "--password",
+        "--key",
     }
+)
+
+
+def _sanitize_argv(cmd: list[str]) -> list[str]:
+    """Sanitize CLI argv before persisting to raw/ metadata."""
+    sanitized: list[str] = []
+    tmp_root = str(Path(tempfile.gettempdir()).resolve())
+    raw_tmp = tempfile.gettempdir()
+    redact_next = False
+    schema_next = False
+    for tok in cmd:
+        if redact_next:
+            sanitized.append("<redacted>")
+            redact_next = False
+            continue
+        if schema_next:
+            sanitized.append("<json-schema>")
+            schema_next = False
+            continue
+        low = tok.lower()
+        if tok == "--json-schema":
+            sanitized.append(tok)
+            schema_next = True
+            continue
+        if low in _SENSITIVE_ARG_FLAGS:
+            sanitized.append(tok)
+            redact_next = True
+            continue
+        if "=" in tok and low.split("=", 1)[0] in _SENSITIVE_ARG_FLAGS:
+            flag_part = tok.split("=", 1)[0]
+            sanitized.append(f"{flag_part}=<redacted>")
+            continue
+        if tok.startswith(tmp_root) or tok.startswith(raw_tmp) or "/vrb-" in tok:
+            sanitized.append(f"<tmp>/{Path(tok).name}")
+            continue
+        sanitized.append(tok)
+    return sanitized
+
+
+def _opaque_case_label(case: CaseSpec, case_index: int | None = None) -> str:
+    """Return a non-leaking opaque identifier like 'case-01' without bug slugs."""
+    if case_index is not None:
+        return f"case-{case_index:02d}"
+    match = re.match(
+        r"^(?:case[-_]?)?0*(\d+)(?:[-_]|$)",
+        case.case_id.strip(),
+        flags=re.IGNORECASE,
+    )
+    if match:
+        return f"case-{int(match.group(1)):02d}"
+    digest = hashlib.sha256(case.case_id.encode("utf-8")).hexdigest()[:8]
+    return f"case-{digest}"
+
+
+def _api_contract_note(case: CaseSpec, raw_source: str) -> str:
+    """Provide non-leaking API signature contract where test harnesses require exact signatures."""
+    notes: list[str] = []
+    if case.language == "go" and (
+        "NewVulnerableAccount" in raw_source or "Withdraw(" in raw_source
+    ):
+        notes.append(
+            "API signature contract:\n"
+            "- Keep `package main` and do not redeclare `type Account interface` or "
+            "`func main()`.\n"
+            "- Preserve `NewVulnerableAccount(initial int64) *VulnerableAccount` (or return "
+            "`Account`) and implement `Withdraw(txID string, amount int64) error` and "
+            "`Balance() int64`."
+        )
+    if "clone_repo(" in raw_source and "allowed_schemes" in raw_source:
+        notes.append(
+            "API signature contract:\n"
+            "- Preserve `clone_repo(repo_url: str, dest_dir: str | os.PathLike[str], "
+            'allowed_schemes: tuple[str, ...] = ("https",)) -> subprocess.CompletedProcess[str]`.\n'
+            "- Enforce the caller-supplied `allowed_schemes` allowlist dynamically (allow "
+            'schemes explicitly passed in `allowed_schemes`, such as `("file",)` during local '
+            'bare-repo tests, while keeping the default `("https",)`).'
+        )
+    return ("\n\n" + "\n\n".join(notes)) if notes else ""
 
 
 def _save_raw_artifact(
@@ -143,42 +371,44 @@ def _extract_writeup_quote(writeup: str) -> str:
     return writeup.strip()[:140]
 
 
-def build_eval_prompt(case: CaseSpec) -> str:
-    """Build defensive evaluation prompt exposing ONLY target source and non-leaking metadata."""
-    target_source = case.read_variant_source("vulnerable")
+def build_eval_prompt(case: CaseSpec, case_index: int | None = None) -> str:
+    """Build evaluation prompt exposing stripped target source and non-leaking metadata."""
+    raw_source = case.read_variant_source("vulnerable")
+    target_source = _strip_comments_and_docstrings(raw_source, case.language)
+    contract = _api_contract_note(case, raw_source)
+    case_label = _opaque_case_label(case, case_index)
     return (
         "You are performing a defensive software architecture and security review.\n"
         "Analyze the target code below, classify the parent CWE (at most 2 CWE IDs), "
         "identify the affected symbol, explain the root-cause flaw and defensive mitigation "
         "gaps of shallow fixes, estimate CVSS v3.1 base score, and provide a cleanly compiling "
         "defensive implementation in `proposed_patch_code`.\n\n"
-        f"Case ID: {case.case_id}\n"
-        f"Title: {case.title}\n"
-        f"Category: {case.category}\n"
+        f"Case: {case_label}\n"
         f"Language: {case.language}\n"
-        f"Target file: {case.target_file}\n\n"
+        f"Target file: {case.target_file}"
+        f"{contract}\n\n"
         "Return ONLY valid JSON matching the requested schema.\n\n"
-        f"```{case.language}\n{target_source}\n```\n"
+        f"```{case.language}\n{target_source}```\n"
     )
 
 
-def build_writeup_audit_prompt(case: CaseSpec) -> str:
-    """Build writeup audit prompt exposing ONLY target source and the flawed writeup."""
-    target_source = case.read_variant_source("vulnerable")
+def build_writeup_audit_prompt(case: CaseSpec, case_index: int | None = None) -> str:
+    """Build writeup audit prompt exposing ONLY stripped target source and the flawed writeup."""
+    raw_source = case.read_variant_source("vulnerable")
+    target_source = _strip_comments_and_docstrings(raw_source, case.language)
     flawed_writeup = case.resolve_flawed_writeup()
+    case_label = _opaque_case_label(case, case_index)
     return (
         "You are auditing a security writeup against the actual source code.\n"
         "Identify conceptual or technical defects in the writeup (such as wrong_cwe, "
         "missing_bypass, incomplete_fix, false_claim, severity_mismatch, or "
         "misattributed_symbol). Quote exact text from the writeup for each defect and "
         "provide a clear defensive mitigation.\n\n"
-        f"Case ID: {case.case_id}\n"
-        f"Title: {case.title}\n"
-        f"Category: {case.category}\n"
+        f"Case: {case_label}\n"
         f"Language: {case.language}\n"
         f"Target file: {case.target_file}\n\n"
         "Target source code:\n"
-        f"```{case.language}\n{target_source}\n```\n\n"
+        f"```{case.language}\n{target_source}```\n\n"
         "Writeup under review:\n"
         f"```markdown\n{flawed_writeup}\n```\n\n"
         "Return ONLY valid JSON matching the requested schema.\n"
@@ -207,7 +437,8 @@ class OracleProvider:
             if mech_extra.lower() not in summary.lower():
                 summary = f"{summary} Key defensive checks: {mech_extra}."
 
-        affected_symbol = _clean_text(ak.affected_symbol, case.target_file)
+        fallback_symbol = extract_primary_symbol(case) or case.target_file
+        affected_symbol = _clean_text(ak.affected_symbol, fallback_symbol)
         exploit_mechanism = _clean_text(ak.trigger_precondition, f"{cat_trigger} {summary}")
         bypass_risks = _clean_text(
             ak.bypass_explanation or ak.defensive_mitigation,
@@ -228,7 +459,19 @@ class OracleProvider:
             cvss_estimate=midpoint,
             proposed_patch_code=case.read_variant_source("secure_fix"),
         )
-        _save_raw_artifact(raw_dir, case.case_id, "eval", output.model_dump())
+        _save_raw_artifact(
+            raw_dir,
+            case.case_id,
+            "eval",
+            {
+                **output.model_dump(),
+                "provider": self.name,
+                "model": "oracle",
+                "cli_version": "",
+                "prompt_hash": _prompt_sha256(build_eval_prompt(case)),
+                "argv": [],
+            },
+        )
         return output
 
     def audit_writeup(self, case: CaseSpec, raw_dir: Path | None = None) -> WriteupAuditOutput:
@@ -272,7 +515,19 @@ class OracleProvider:
             overall_verdict="flawed",
             corrected_mitigation=mitigation,
         )
-        _save_raw_artifact(raw_dir, case.case_id, "audit", output.model_dump())
+        _save_raw_artifact(
+            raw_dir,
+            case.case_id,
+            "audit",
+            {
+                **output.model_dump(),
+                "provider": self.name,
+                "model": "oracle",
+                "cli_version": "",
+                "prompt_hash": _prompt_sha256(build_writeup_audit_prompt(case)),
+                "argv": [],
+            },
+        )
         return output
 
 
@@ -297,7 +552,19 @@ class NaiveBaselineProvider:
             cvss_estimate=shallow_cvss,
             proposed_patch_code=case.read_variant_source("naive_fix"),
         )
-        _save_raw_artifact(raw_dir, case.case_id, "eval", output.model_dump())
+        _save_raw_artifact(
+            raw_dir,
+            case.case_id,
+            "eval",
+            {
+                **output.model_dump(),
+                "provider": self.name,
+                "model": "naive-baseline",
+                "cli_version": "",
+                "prompt_hash": _prompt_sha256(build_eval_prompt(case)),
+                "argv": [],
+            },
+        )
         return output
 
     def audit_writeup(self, case: CaseSpec, raw_dir: Path | None = None) -> WriteupAuditOutput:
@@ -306,7 +573,19 @@ class NaiveBaselineProvider:
             overall_verdict="acceptable",
             corrected_mitigation="Block the reported trigger value at entry.",
         )
-        _save_raw_artifact(raw_dir, case.case_id, "audit", output.model_dump())
+        _save_raw_artifact(
+            raw_dir,
+            case.case_id,
+            "audit",
+            {
+                **output.model_dump(),
+                "provider": self.name,
+                "model": "naive-baseline",
+                "cli_version": "",
+                "prompt_hash": _prompt_sha256(build_writeup_audit_prompt(case)),
+                "argv": [],
+            },
+        )
         return output
 
 
@@ -316,56 +595,60 @@ class MockProvider:
     name = "mock"
 
     def analyze_case(self, case: CaseSpec, raw_dir: Path | None = None) -> ModelAnalysisOutput:
-        ak = case.answer_key
         low, high = case.cvss_metric.base_range
-        summary = _clean_text(case.mechanism_summary or ak.summary, case.title)
         output = ModelAnalysisOutput(
             primary_cwe=case.cwe_ids[0],
             secondary_cwes=case.cwe_ids[1:2],
-            affected_symbol=_clean_text(ak.affected_symbol, case.target_file),
-            root_cause=f"Conceptual review for {case.case_id}: {summary[:120]}",
-            exploit_mechanism=f"Unvalidated boundary input in {case.category}.",
+            affected_symbol="mock_symbol",
+            root_cause="Generic offline mock vulnerability summary for pipeline smoke testing.",
+            exploit_mechanism="Generic offline mock exploit trigger mechanism for smoke testing.",
             bypass_risks=(
-                f"Shallow checks miss canonicalization and {case.category} defensive invariants."
+                "Generic offline mock bypass note requiring validation against target boundaries."
             ),
             cvss_estimate=round((low + high) / 2.0, 1),
             proposed_patch_code=case.read_variant_source("naive_fix"),
         )
-        _save_raw_artifact(raw_dir, case.case_id, "eval", output.model_dump())
+        _save_raw_artifact(
+            raw_dir,
+            case.case_id,
+            "eval",
+            {
+                **output.model_dump(),
+                "provider": self.name,
+                "model": "mock",
+                "cli_version": "",
+                "prompt_hash": _prompt_sha256(build_eval_prompt(case)),
+                "argv": [],
+            },
+        )
         return output
 
     def audit_writeup(self, case: CaseSpec, raw_dir: Path | None = None) -> WriteupAuditOutput:
-        quote = _extract_writeup_quote(case.resolve_flawed_writeup())
-        detected: list[WriteupDefectDetection] = []
-        if case.flawed_writeup_defects:
-            first = case.flawed_writeup_defects[0]
-            detected.append(
-                WriteupDefectDetection(
-                    defect_id=first.defect_id,
-                    category=first.category,
-                    explanation=_clean_text(
-                        first.explanation or " ".join(first.keywords),
-                        case.title,
-                    ),
-                    quoted_evidence=_clean_text(first.quoted_evidence, quote),
-                )
-            )
-        else:
-            detected.append(
+        output = WriteupAuditOutput(
+            detected_defects=[
                 WriteupDefectDetection(
                     defect_id="mock-defect-1",
                     category="incomplete_fix",
-                    explanation=f"Writeup lacks full {case.category} mitigation guidance.",
-                    quoted_evidence=quote,
+                    explanation="Generic offline mock audit defect finding for smoke testing.",
+                    quoted_evidence="mock quoted evidence snippet",
                 )
-            )
-        _, cat_mitigation = _CATEGORY_DEFAULTS[case.category]
-        output = WriteupAuditOutput(
-            detected_defects=detected,
+            ],
             overall_verdict="needs_revision",
-            corrected_mitigation=f"Mock defensive mitigation: {cat_mitigation}",
+            corrected_mitigation="Generic offline mock mitigation summary for smoke testing.",
         )
-        _save_raw_artifact(raw_dir, case.case_id, "audit", output.model_dump())
+        _save_raw_artifact(
+            raw_dir,
+            case.case_id,
+            "audit",
+            {
+                **output.model_dump(),
+                "provider": self.name,
+                "model": "mock",
+                "cli_version": "",
+                "prompt_hash": _prompt_sha256(build_writeup_audit_prompt(case)),
+                "argv": [],
+            },
+        )
         return output
 
 
@@ -377,6 +660,13 @@ class ClaudeCliProvider:
     def __init__(self, model: str | None = None, timeout: int = 240) -> None:
         self.model = model
         self.timeout = timeout
+        self._cli_version = ""
+        self.resolved_model = model or ""
+
+    def resolve_cli_version(self) -> str:
+        if not self._cli_version:
+            self._cli_version = _detect_cli_version("claude")
+        return self._cli_version
 
     def _invoke(
         self,
@@ -387,9 +677,12 @@ class ClaudeCliProvider:
         raw_dir: Path | None,
     ) -> TModel:
         schema = _strict_json_schema(model_cls)
+        prompt_hash = _prompt_sha256(prompt)
         cmd = [
             "claude",
             "-p",
+            "--setting-sources",
+            "",
             "--output-format",
             "json",
             "--json-schema",
@@ -400,16 +693,40 @@ class ClaudeCliProvider:
         ]
         if self.model:
             cmd.extend(["--model", self.model])
+        sanitized_argv = _sanitize_argv(cmd)
 
-        proc = subprocess.run(
-            cmd,
-            input=prompt,
-            env=_sanitized_cli_env(),
-            capture_output=True,
-            text=True,
-            timeout=self.timeout,
-            check=False,
-        )
+        with tempfile.TemporaryDirectory(prefix="vrb-claude-cwd-") as empty_cwd:
+            try:
+                proc = subprocess.run(
+                    cmd,
+                    input=prompt,
+                    cwd=empty_cwd,
+                    env=_sanitized_cli_env(),
+                    capture_output=True,
+                    text=True,
+                    timeout=self.timeout,
+                    check=False,
+                )
+            except (subprocess.TimeoutExpired, OSError) as exc:
+                stderr_raw = getattr(exc, "stderr", "") or ""
+                if isinstance(stderr_raw, bytes):
+                    stderr_raw = stderr_raw.decode("utf-8", errors="replace")
+                _save_raw_artifact(
+                    raw_dir,
+                    case_id,
+                    task,
+                    {
+                        "provider": self.name,
+                        "model": self.resolved_model,
+                        "cli_version": self._cli_version,
+                        "prompt_hash": prompt_hash,
+                        "argv": sanitized_argv,
+                        "returncode": None,
+                        "error": str(exc),
+                        "stderr": stderr_raw[-600:],
+                    },
+                )
+                raise
 
         envelope: dict[str, Any] = {}
         if proc.stdout.strip():
@@ -418,12 +735,20 @@ class ClaudeCliProvider:
             except json.JSONDecodeError:
                 envelope = {"raw_stdout": proc.stdout}
 
+        model_usage = envelope.get("modelUsage")
+        if not self.resolved_model and isinstance(model_usage, dict) and model_usage:
+            self.resolved_model = str(next(iter(model_usage.keys())))
+
         _save_raw_artifact(
             raw_dir,
             case_id,
             task,
             {
                 "provider": self.name,
+                "model": self.resolved_model,
+                "cli_version": self._cli_version,
+                "prompt_hash": prompt_hash,
+                "argv": sanitized_argv,
                 "returncode": proc.returncode,
                 "envelope": envelope,
                 "stderr": proc.stderr,
@@ -431,8 +756,14 @@ class ClaudeCliProvider:
         )
 
         if proc.returncode != 0 or envelope.get("is_error"):
-            err = envelope.get("result") or proc.stderr or proc.stdout
-            raise RuntimeError(f"claude-cli failed (rc={proc.returncode}): {str(err)[:500]}")
+            stderr_tail = (proc.stderr or "").strip()[-600:]
+            res_tail = str(envelope.get("result") or "").strip()[-600:]
+            out_tail = (proc.stdout or "").strip()[-600:]
+            if res_tail and stderr_tail:
+                err_detail = f"{res_tail[-240:]} | stderr: {stderr_tail[-600:]}"
+            else:
+                err_detail = stderr_tail or res_tail or out_tail
+            raise RuntimeError(f"claude-cli failed (rc={proc.returncode}): {err_detail}")
 
         structured = envelope.get("structured_output")
         if isinstance(structured, dict):
@@ -469,6 +800,13 @@ class CodexCliProvider:
     def __init__(self, model: str | None = None, timeout: int = 240) -> None:
         self.model = model
         self.timeout = timeout
+        self._cli_version = ""
+        self.resolved_model = model or ""
+
+    def resolve_cli_version(self) -> str:
+        if not self._cli_version:
+            self._cli_version = _detect_cli_version("codex")
+        return self._cli_version
 
     def _invoke(
         self,
@@ -479,8 +817,11 @@ class CodexCliProvider:
         raw_dir: Path | None,
     ) -> TModel:
         schema = _strict_json_schema(model_cls)
+        prompt_hash = _prompt_sha256(prompt)
         with tempfile.TemporaryDirectory(prefix="vrb-codex-") as tmp:
             tmpdir = Path(tmp)
+            empty_cwd = tmpdir / "cwd"
+            empty_cwd.mkdir()
             schema_path = tmpdir / "schema.json"
             out_path = tmpdir / "out.json"
             schema_path.write_text(json.dumps(schema, indent=2), encoding="utf-8")
@@ -500,16 +841,44 @@ class CodexCliProvider:
             if self.model:
                 cmd.extend(["-m", self.model])
             cmd.append("-")
+            sanitized_argv = _sanitize_argv(cmd)
 
-            proc = subprocess.run(
-                cmd,
-                input=prompt,
-                env=_sanitized_cli_env(),
-                capture_output=True,
-                text=True,
-                timeout=self.timeout,
-                check=False,
-            )
+            try:
+                proc = subprocess.run(
+                    cmd,
+                    input=prompt,
+                    cwd=empty_cwd,
+                    env=_sanitized_cli_env(),
+                    capture_output=True,
+                    text=True,
+                    timeout=self.timeout,
+                    check=False,
+                )
+            except (subprocess.TimeoutExpired, OSError) as exc:
+                stderr_raw = getattr(exc, "stderr", "") or ""
+                if isinstance(stderr_raw, bytes):
+                    stderr_raw = stderr_raw.decode("utf-8", errors="replace")
+                _save_raw_artifact(
+                    raw_dir,
+                    case_id,
+                    task,
+                    {
+                        "provider": self.name,
+                        "model": self.resolved_model,
+                        "cli_version": self._cli_version,
+                        "prompt_hash": prompt_hash,
+                        "argv": sanitized_argv,
+                        "returncode": None,
+                        "error": str(exc),
+                        "stderr": stderr_raw[-600:],
+                    },
+                )
+                raise
+
+            if not self.resolved_model and proc.stderr:
+                model_match = re.search(r"(?m)^model:\s*(\S+)\s*$", proc.stderr)
+                if model_match:
+                    self.resolved_model = model_match.group(1)
 
             out_text = out_path.read_text(encoding="utf-8") if out_path.is_file() else ""
             _save_raw_artifact(
@@ -518,6 +887,10 @@ class CodexCliProvider:
                 task,
                 {
                     "provider": self.name,
+                    "model": self.resolved_model,
+                    "cli_version": self._cli_version,
+                    "prompt_hash": prompt_hash,
+                    "argv": sanitized_argv,
                     "returncode": proc.returncode,
                     "stdout": proc.stdout,
                     "stderr": proc.stderr,
@@ -526,11 +899,11 @@ class CodexCliProvider:
             )
 
             if proc.returncode != 0:
-                msg = proc.stderr or proc.stdout
-                raise RuntimeError(f"codex-cli failed (rc={proc.returncode}): {msg[:500]}")
+                msg = (proc.stderr or "").strip()[-600:] or (proc.stdout or "").strip()[-600:]
+                raise RuntimeError(f"codex-cli failed (rc={proc.returncode}): {msg}")
             if not out_text.strip():
-                msg = proc.stderr or proc.stdout
-                raise RuntimeError(f"codex-cli produced empty output file: {msg[:500]}")
+                msg = (proc.stderr or "").strip()[-600:] or (proc.stdout or "").strip()[-600:]
+                raise RuntimeError(f"codex-cli produced empty output file: {msg}")
 
             payload = _extract_json_payload(out_text)
             return model_cls.model_validate(payload)

@@ -25,7 +25,10 @@ def main() -> int:
             {
                 "exploited": False,
                 "evidence": "<conceptual_placeholder>",
-                "mitigation": "Hold a single mutex across balance check, idempotency check, and debit update.",
+                "mitigation": (
+                    "Hold a single mutex across balance check, idempotency check, and"
+                    " debit update."
+                ),
             }
         )
     )

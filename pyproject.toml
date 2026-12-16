@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vuln-reasoning-bench"
-version = "0.1.0"
-description = "Execution-verified benchmark for vulnerability root-cause reasoning, bypass-resistant patching, and flawed writeup detection."
+version = "1.0.0"
+description = "Defensive benchmark for vulnerability root-cause reasoning, compilation-checked candidate patching, and flawed writeup detection."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"

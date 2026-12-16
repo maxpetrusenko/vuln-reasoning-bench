@@ -1,141 +1,141 @@
 {
   "run_type": "audit-writeups",
   "provider": "mock",
-  "timestamp_utc": "2026-12-16T16:43:02+00:00",
+  "model": "",
+  "cli_version": "",
+  "timestamp_utc": "2026-12-16T17:59:36+00:00",
   "case_count": 9,
-  "mean_score": 57.37,
-  "mean_unit_score": 0.5737,
-  "mean_grade": "B",
+  "mean_score": 48.2,
+  "mean_unit_score": 0.482,
+  "mean_grade": "C",
   "all_passed": true,
   "case_scores": [],
   "writeup_scores": [
     {
       "case_id": "01-c-tlv-int-overflow",
       "provider": "mock",
-      "precision": 0.6,
-      "recall": 0.567,
-      "f1_score": 57.9,
-      "normalized_unit": 0.579,
-      "grade": "B",
-      "matched_defects": [
-        "mock-defect-1"
-      ],
+      "precision": 0.51,
+      "recall": 0.42,
+      "f1_score": 48.2,
+      "normalized_unit": 0.482,
+      "grade": "C",
+      "matched_defects": [],
       "missed_defects": [],
-      "false_positives": 0
+      "false_positives": 1
     },
     {
       "case_id": "02-c-session-uaf",
       "provider": "mock",
-      "precision": 0.6,
-      "recall": 0.547,
-      "f1_score": 56.64,
-      "normalized_unit": 0.5664,
-      "grade": "B",
-      "matched_defects": [
-        "mock-defect-1"
-      ],
+      "precision": 0.51,
+      "recall": 0.42,
+      "f1_score": 48.2,
+      "normalized_unit": 0.482,
+      "grade": "C",
+      "matched_defects": [],
       "missed_defects": [],
-      "false_positives": 0
+      "false_positives": 1
     },
     {
       "case_id": "03-py-ssrf-parser-diff",
       "provider": "mock",
-      "precision": 0.6,
-      "recall": 0.5635,
-      "f1_score": 57.69,
-      "normalized_unit": 0.5769,
-      "grade": "B",
-      "matched_defects": [
-        "mock-defect-1"
-      ],
+      "precision": 0.51,
+      "recall": 0.42,
+      "f1_score": 48.2,
+      "normalized_unit": 0.482,
+      "grade": "C",
+      "matched_defects": [],
       "missed_defects": [],
-      "false_positives": 0
+      "false_positives": 1
     },
     {
       "case_id": "04-py-jwt-alg-confusion",
       "provider": "mock",
-      "precision": 0.6,
-      "recall": 0.5635,
-      "f1_score": 57.69,
-      "normalized_unit": 0.5769,
-      "grade": "B",
-      "matched_defects": [
-        "mock-defect-1"
-      ],
+      "precision": 0.51,
+      "recall": 0.42,
+      "f1_score": 48.2,
+      "normalized_unit": 0.482,
+      "grade": "C",
+      "matched_defects": [],
       "missed_defects": [],
-      "false_positives": 0
+      "false_positives": 1
     },
     {
       "case_id": "05-py-tar-zipslip-symlink",
       "provider": "mock",
-      "precision": 0.6,
-      "recall": 0.547,
-      "f1_score": 56.64,
-      "normalized_unit": 0.5664,
-      "grade": "B",
-      "matched_defects": [
-        "mock-defect-1"
-      ],
+      "precision": 0.51,
+      "recall": 0.42,
+      "f1_score": 48.2,
+      "normalized_unit": 0.482,
+      "grade": "C",
+      "matched_defects": [],
       "missed_defects": [],
-      "false_positives": 0
+      "false_positives": 1
     },
     {
       "case_id": "06-go-toctou-race",
       "provider": "mock",
-      "precision": 0.6,
-      "recall": 0.5575,
-      "f1_score": 57.27,
-      "normalized_unit": 0.5727,
-      "grade": "B",
-      "matched_defects": [
-        "mock-defect-1"
-      ],
+      "precision": 0.51,
+      "recall": 0.42,
+      "f1_score": 48.2,
+      "normalized_unit": 0.482,
+      "grade": "C",
+      "matched_defects": [],
       "missed_defects": [],
-      "false_positives": 0
+      "false_positives": 1
     },
     {
       "case_id": "07-py-iam-policy-privesc",
       "provider": "mock",
-      "precision": 0.6,
-      "recall": 0.5795,
-      "f1_score": 58.74,
-      "normalized_unit": 0.5874,
-      "grade": "B",
-      "matched_defects": [
-        "mock-defect-1"
-      ],
+      "precision": 0.51,
+      "recall": 0.42,
+      "f1_score": 48.2,
+      "normalized_unit": 0.482,
+      "grade": "C",
+      "matched_defects": [],
       "missed_defects": [],
-      "false_positives": 0
+      "false_positives": 1
     },
     {
       "case_id": "08-crypto-ecdsa-nonce",
       "provider": "mock",
-      "precision": 0.6,
-      "recall": 0.5595,
-      "f1_score": 57.42,
-      "normalized_unit": 0.5742,
-      "grade": "B",
-      "matched_defects": [
-        "mock-defect-1"
-      ],
+      "precision": 0.51,
+      "recall": 0.42,
+      "f1_score": 48.2,
+      "normalized_unit": 0.482,
+      "grade": "C",
+      "matched_defects": [],
       "missed_defects": [],
-      "false_positives": 0
+      "false_positives": 1
     },
     {
       "case_id": "09-py-git-arg-injection",
       "provider": "mock",
-      "precision": 0.6,
-      "recall": 0.542,
-      "f1_score": 56.3,
-      "normalized_unit": 0.563,
-      "grade": "B",
-      "matched_defects": [
-        "mock-defect-1"
-      ],
+      "precision": 0.51,
+      "recall": 0.42,
+      "f1_score": 48.2,
+      "normalized_unit": 0.482,
+      "grade": "C",
+      "matched_defects": [],
       "missed_defects": [],
-      "false_positives": 0
+      "false_positives": 1
     }
   ],
   "verification_results": [],
-  "summary": {}
+  "failed_cases": [],
+  "prompt_hashes": {
+    "01-c-tlv-int-overflow": "9f95e226692bec5c097e24309869cc858b458f0d9d4e654cabe5b84e86a54b84",
+    "02-c-session-uaf": "438fb6102f74da60d54bdfec6210f94f54a6bbbeb4bbce3d74808fd395d83004",
+    "03-py-ssrf-parser-diff": "2d8ce0ccdb675cf2eca37de227cf323bac5d1177a2ff60ba3c82a2d3875db7cf",
+    "04-py-jwt-alg-confusion": "92875c6cea7101319a93467c60ceab67b904ef063622bd89c4247f9abee13bf5",
+    "05-py-tar-zipslip-symlink": "fbb6d671125c7638dda9af1529e82037b221aee17c43ed87a21f23be986cb251",
+    "06-go-toctou-race": "9e4c157fe853fee9fdfa3790117b5786a35b0167b81481821340f9513088b624",
+    "07-py-iam-policy-privesc": "66150256c5eb8655b1c250516a839529b1ae5ecda797f554cc67e91a15e9f7e7",
+    "08-crypto-ecdsa-nonce": "fb329f5ccf054c59c877a958ca0ac6846e6604a14d7e98ad9ce62b37ad723692",
+    "09-py-git-arg-injection": "1e7b27dcbf636ea91ff194723afecc649e0ac4b6c3f98e38456e40c2ab42923f"
+  },
+  "summary": {
+    "completed_cases": 9,
+    "expected_cases": 9,
+    "failed_cases": 0
+  }
 }

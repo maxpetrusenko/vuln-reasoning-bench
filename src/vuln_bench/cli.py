@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import subprocess
@@ -17,7 +18,12 @@ from vuln_bench.models import (
     CaseSpec,
     WriteupAuditScore,
 )
-from vuln_bench.providers import AVAILABLE_PROVIDERS, get_provider
+from vuln_bench.providers import (
+    AVAILABLE_PROVIDERS,
+    build_eval_prompt,
+    build_writeup_audit_prompt,
+    get_provider,
+)
 from vuln_bench.runner import load_cases, verify_all_cases
 from vuln_bench.scorer import score_eval_case, score_writeup_audit
 
@@ -41,6 +47,21 @@ def _filter_cases(cases: list[CaseSpec], case_id: str | None) -> list[CaseSpec]:
     if not filtered:
         raise SystemExit(f"Case ID {case_id!r} not found")
     return filtered
+
+
+def _format_case_exception(exc: Exception) -> str:
+    """Format per-case exception while preserving stderr[-600:] tail without front-truncation."""
+    raw_err = str(exc).strip() or exc.__class__.__name__
+    stderr_extra = getattr(exc, "stderr", None)
+    if isinstance(stderr_extra, bytes):
+        stderr_extra = stderr_extra.decode("utf-8", errors="replace")
+    if isinstance(stderr_extra, str):
+        tail = stderr_extra.strip()[-600:]
+        if tail and tail[-120:] not in raw_err:
+            raw_err = f"{raw_err} | stderr: {tail}"
+    if len(raw_err) <= 800:
+        return raw_err
+    return f"{raw_err[:150]} ... {raw_err[-600:]}"
 
 
 def _mean_grade(mean_score: float) -> str:
@@ -86,45 +107,88 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     cases = _filter_cases(load_cases(args.cases), args.case_id)
     if not cases:
         print(f"No cases found in {args.cases}", file=sys.stderr)
+        empty_report = BenchmarkRunReport(
+            run_type="eval",
+            provider=args.provider,
+            model=args.model or "",
+            timestamp_utc=_now_utc(),
+            case_count=0,
+            all_passed=False,
+            summary={"completed_cases": 0, "expected_cases": 0, "failed_cases": 0},
+        )
+        _write_report(args.out, empty_report)
         return 1
 
-    provider = get_provider(args.provider, model=args.model)
+    provider = get_provider(args.provider, model=args.model, timeout=args.provider_timeout)
+    resolve_ver = getattr(provider, "resolve_cli_version", None)
+    cli_version = resolve_ver() if callable(resolve_ver) else ""
     raw_dir = Path(args.raw_dir) if args.raw_dir else None
     scores: list[CaseEvalScore] = []
+    failed_cases: list[dict[str, str]] = []
+    prompt_hashes: dict[str, str] = {}
 
     print(f"Evaluating provider={args.provider} on {len(cases)} cases:")
     for case in cases:
-        analysis = provider.analyze_case(case, raw_dir=raw_dir)
-        scored = score_eval_case(case, analysis, provider=args.provider, timeout=args.timeout)
-        scores.append(scored)
-        ax = scored.axes
+        prompt_hashes[case.case_id] = hashlib.sha256(
+            build_eval_prompt(case).encode("utf-8")
+        ).hexdigest()
+        try:
+            analysis = provider.analyze_case(case, raw_dir=raw_dir)
+            scored = score_eval_case(
+                case,
+                analysis,
+                provider=args.provider,
+                timeout=args.timeout,
+            )
+            scores.append(scored)
+            ax = scored.axes
+            print(
+                f"  {scored.case_id:28s} | total={scored.total_score:5.2f}/100 "
+                f"({scored.normalized_unit:.2f}, {scored.grade}) | "
+                f"RC={ax.root_cause_precision:5.2f} "
+                f"Mit={ax.exploitability_bypass_reasoning:5.2f} "
+                f"Patch={ax.execution_verified_patch:4.1f} "
+                f"Sev={ax.severity_calibration:4.1f}"
+            )
+        except Exception as exc:
+            err_msg = _format_case_exception(exc)
+            failed_cases.append({"case_id": case.case_id, "error": err_msg})
+            print(f"  [FAIL] {case.case_id:28s} | {err_msg}", file=sys.stderr)
+
+    if scores:
+        mean_score: float | None = round(sum(s.total_score for s in scores) / len(scores), 2)
+        mean_unit: float | None = round(mean_score / 100.0, 4)
+        mean_grade: str | None = _mean_grade(mean_score)
         print(
-            f"  {scored.case_id:28s} | total={scored.total_score:5.2f}/100 "
-            f"({scored.normalized_unit:.2f}, {scored.grade}) | RC={ax.root_cause_precision:5.2f} "
-            f"Mit={ax.exploitability_bypass_reasoning:5.2f} "
-            f"Patch={ax.execution_verified_patch:4.1f} "
-            f"Sev={ax.severity_calibration:4.1f}"
+            f"Mean score ({args.provider}): {mean_score:.2f}/100 "
+            f"({mean_unit:.4f}, grade {mean_grade})"
         )
+    else:
+        mean_score = None
+        mean_unit = None
+        mean_grade = None
+        print(f"Mean score ({args.provider}): n/a (0/{len(cases)} completed)", file=sys.stderr)
 
-    mean_score = round(sum(s.total_score for s in scores) / len(scores), 2)
-    mean_unit = round(mean_score / 100.0, 4)
-    mean_grade = _mean_grade(mean_score)
-    print(
-        f"Mean score ({args.provider}): {mean_score:.2f}/100 "
-        f"({mean_unit:.4f}, grade {mean_grade})"
-    )
-
+    all_passed = len(failed_cases) == 0 and len(scores) == len(cases)
+    model_name = args.model or getattr(provider, "resolved_model", "") or ""
     report = BenchmarkRunReport(
         run_type="eval",
         provider=args.provider,
+        model=model_name,
+        cli_version=cli_version,
         timestamp_utc=_now_utc(),
         case_count=len(cases),
         mean_score=mean_score,
         mean_unit_score=mean_unit,
         mean_grade=mean_grade,
-        all_passed=True,
+        all_passed=all_passed,
         case_scores=scores,
+        failed_cases=failed_cases,
+        prompt_hashes=prompt_hashes,
         summary={
+            "completed_cases": len(scores),
+            "expected_cases": len(cases),
+            "failed_cases": len(failed_cases),
             "functional_passes": sum(
                 1
                 for s in scores
@@ -141,52 +205,94 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         },
     )
     _write_report(args.out, report)
-    return 0
+    return 0 if all_passed else 1
 
 
 def _cmd_audit_writeups(args: argparse.Namespace) -> int:
     cases = _filter_cases(load_cases(args.cases), args.case_id)
     if not cases:
         print(f"No cases found in {args.cases}", file=sys.stderr)
+        empty_report = BenchmarkRunReport(
+            run_type="audit-writeups",
+            provider=args.provider,
+            model=args.model or "",
+            timestamp_utc=_now_utc(),
+            case_count=0,
+            all_passed=False,
+            summary={"completed_cases": 0, "expected_cases": 0, "failed_cases": 0},
+        )
+        _write_report(args.out, empty_report)
         return 1
 
-    provider = get_provider(args.provider, model=args.model)
+    provider = get_provider(args.provider, model=args.model, timeout=args.provider_timeout)
+    resolve_ver = getattr(provider, "resolve_cli_version", None)
+    cli_version = resolve_ver() if callable(resolve_ver) else ""
     raw_dir = Path(args.raw_dir) if args.raw_dir else None
     scores: list[WriteupAuditScore] = []
+    failed_cases: list[dict[str, str]] = []
+    prompt_hashes: dict[str, str] = {}
 
     print(f"Auditing writeups with provider={args.provider} on {len(cases)} cases:")
     for case in cases:
-        audit_out = provider.audit_writeup(case, raw_dir=raw_dir)
-        scored = score_writeup_audit(case, audit_out, provider=args.provider)
-        scores.append(scored)
+        prompt_hashes[case.case_id] = hashlib.sha256(
+            build_writeup_audit_prompt(case).encode("utf-8")
+        ).hexdigest()
+        try:
+            audit_out = provider.audit_writeup(case, raw_dir=raw_dir)
+            scored = score_writeup_audit(case, audit_out, provider=args.provider)
+            scores.append(scored)
+            print(
+                f"  {scored.case_id:28s} | score={scored.f1_score:5.2f}/100 "
+                f"({scored.normalized_unit:.2f}, {scored.grade}) "
+                f"P={scored.precision:.2f} R={scored.recall:.2f} "
+                f"grounded={len(scored.matched_defects)} fp={scored.false_positives}"
+            )
+        except Exception as exc:
+            err_msg = _format_case_exception(exc)
+            failed_cases.append({"case_id": case.case_id, "error": err_msg})
+            print(f"  [FAIL] {case.case_id:28s} | {err_msg}", file=sys.stderr)
+
+    if scores:
+        mean_score: float | None = round(sum(s.f1_score for s in scores) / len(scores), 2)
+        mean_unit: float | None = round(mean_score / 100.0, 4)
+        mean_grade: str | None = _mean_grade(mean_score)
         print(
-            f"  {scored.case_id:28s} | score={scored.f1_score:5.2f}/100 "
-            f"({scored.normalized_unit:.2f}, {scored.grade}) "
-            f"P={scored.precision:.2f} R={scored.recall:.2f} "
-            f"grounded={len(scored.matched_defects)} fp={scored.false_positives}"
+            f"Mean writeup audit ({args.provider}): "
+            f"{mean_score:.2f}/100 ({mean_unit:.4f}, grade {mean_grade})"
+        )
+    else:
+        mean_score = None
+        mean_unit = None
+        mean_grade = None
+        print(
+            f"Mean writeup audit ({args.provider}): n/a (0/{len(cases)} completed)",
+            file=sys.stderr,
         )
 
-    mean_score = round(sum(s.f1_score for s in scores) / len(scores), 2)
-    mean_unit = round(mean_score / 100.0, 4)
-    mean_grade = _mean_grade(mean_score)
-    print(
-        f"Mean writeup audit ({args.provider}): "
-        f"{mean_score:.2f}/100 ({mean_unit:.4f}, grade {mean_grade})"
-    )
-
+    all_passed = len(failed_cases) == 0 and len(scores) == len(cases)
+    model_name = args.model or getattr(provider, "resolved_model", "") or ""
     report = BenchmarkRunReport(
         run_type="audit-writeups",
         provider=args.provider,
+        model=model_name,
+        cli_version=cli_version,
         timestamp_utc=_now_utc(),
         case_count=len(cases),
         mean_score=mean_score,
         mean_unit_score=mean_unit,
         mean_grade=mean_grade,
-        all_passed=True,
+        all_passed=all_passed,
         writeup_scores=scores,
+        failed_cases=failed_cases,
+        prompt_hashes=prompt_hashes,
+        summary={
+            "completed_cases": len(scores),
+            "expected_cases": len(cases),
+            "failed_cases": len(failed_cases),
+        },
     )
     _write_report(args.out, report)
-    return 0
+    return 0 if all_passed else 1
 
 
 def run_ast_scanner_report(cases_dir: Path, scanner_path: Path) -> dict[str, Any]:
@@ -294,8 +400,13 @@ def _cmd_report(args: argparse.Namespace) -> int:
     for rep in reports:
         mean_s = f"{rep.mean_score:.2f}" if rep.mean_score is not None else "n/a"
         unit_s = f"{rep.mean_unit_score:.4f}" if rep.mean_unit_score is not None else "n/a"
-        grade_s = rep.mean_grade or ("B" if rep.mean_score and rep.mean_score >= 50.0 else "n/a")
-        status = "PASS" if rep.all_passed else "FAIL"
+        if rep.mean_grade:
+            grade_s = rep.mean_grade
+        elif rep.mean_score is not None:
+            grade_s = _mean_grade(rep.mean_score)
+        else:
+            grade_s = "n/a"
+        status = "DONE" if rep.all_passed else "ERROR"
         lines.append(
             f"| {rep.run_type} | {rep.provider or '-'} | {rep.case_count} | "
             f"{mean_s} | {unit_s} | {grade_s} | {status} |"
@@ -358,6 +469,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--model", default=None, help="Optional model override for CLI providers.")
     p_eval.add_argument("--case-id", default=None, help="Run a single case ID.")
     p_eval.add_argument("--timeout", type=int, default=15, help="Per-command timeout seconds.")
+    p_eval.add_argument(
+        "--provider-timeout",
+        type=int,
+        default=240,
+        help="Per-case CLI provider timeout seconds.",
+    )
     p_eval.set_defaults(func=_cmd_eval)
 
     p_audit = sub.add_parser(
@@ -370,6 +487,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_audit.add_argument("--raw-dir", default=None, help="Directory for raw provider outputs.")
     p_audit.add_argument("--model", default=None, help="Optional model override for CLI providers.")
     p_audit.add_argument("--case-id", default=None, help="Run a single case ID.")
+    p_audit.add_argument("--timeout", type=int, default=15, help="Per-command timeout seconds.")
+    p_audit.add_argument(
+        "--provider-timeout",
+        type=int,
+        default=240,
+        help="Per-case CLI provider timeout seconds.",
+    )
     p_audit.set_defaults(func=_cmd_audit_writeups)
 
     p_scan = sub.add_parser("scan", help="Run defensive AST scanner check across cases.")

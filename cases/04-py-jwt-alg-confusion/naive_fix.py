@@ -97,7 +97,7 @@ def verify_jwt(
     expected_alg: str = "RS256",
     now: int | None = None,
 ) -> dict[str, Any]:
-    """Verify a JWT while rejecting alg=none, still vulnerable to alg confusion and kid traversal."""
+    """Verify a JWT while rejecting alg=none, keeping header alg dispatch and raw kid join."""
     del expected_alg
     parts = token.split(".")
     if len(parts) != 3:

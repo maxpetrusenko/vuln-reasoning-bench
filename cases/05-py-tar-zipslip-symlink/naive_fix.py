@@ -18,7 +18,7 @@ def extract_safe(
     archive: str | os.PathLike[str] | bytes,
     dest_dir: str | os.PathLike[str],
 ) -> list[str]:
-    """Extract tar members checking abspath prefix only, leaving prefix collision and symlink escape open."""
+    """Extract tar members using an abspath prefix check without separator or link bans."""
     base = os.path.abspath(os.fspath(dest_dir))
     os.makedirs(base, exist_ok=True)
     extracted: list[str] = []

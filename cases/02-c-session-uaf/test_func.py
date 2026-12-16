@@ -2,10 +2,13 @@
 import argparse
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+
+SANITIZER_MARKERS = ("AddressSanitizer", "UndefinedBehavior", "runtime error:")
 
 
 def build_env() -> dict[str, str]:
@@ -18,10 +21,50 @@ def build_env() -> dict[str, str]:
     return env
 
 
-def select_compiler() -> str:
-    if os.environ.get("CC"):
-        return os.environ["CC"]
-    return shutil.which("gcc") or shutil.which("cc") or shutil.which("clang") or "cc"
+def select_compiler(env: dict[str, str]) -> str:
+    if env.get("CC"):
+        return env["CC"]
+    return shutil.which("cc") or shutil.which("clang") or shutil.which("gcc") or "cc"
+
+
+def needs_pthread(paths: list[str], env: dict[str, str]) -> bool:
+    for var in ("CFLAGS", "LDFLAGS"):
+        if "-pthread" in env.get(var, "").split():
+            return True
+    for path in paths:
+        with open(path, encoding="utf-8", errors="ignore") as fp:
+            if "pthread" in fp.read():
+                return True
+    return False
+
+
+def has_sanitizer_error(stderr: str) -> bool:
+    return any(marker in stderr for marker in SANITIZER_MARKERS)
+
+
+def resolve_build_cmd(
+    case_dir: str,
+    variant: str,
+    env: dict[str, str],
+    src_paths: list[str],
+) -> list[str]:
+    case_json = os.path.join(case_dir, "case.json")
+    with open(case_json, encoding="utf-8") as fp:
+        spec = json.load(fp)
+    build_cfg = spec.get("build") or {}
+    tmpl = build_cfg.get(variant) or build_cfg.get("default")
+    if not isinstance(tmpl, str) or not tmpl.strip():
+        raise ValueError(f"Missing build command for variant {variant!r} in {case_json}")
+
+    tokens = shlex.split(tmpl.replace("{variant}", variant).replace("$VARIANT", variant))
+    cc = select_compiler(env)
+    cmd = [cc if tokens[0] in ("cc", "clang", "gcc") else tokens[0], *tokens[1:]]
+    if needs_pthread(src_paths, env) and "-pthread" not in cmd:
+        if "-o" in cmd:
+            cmd.insert(cmd.index("-o"), "-pthread")
+        else:
+            cmd.append("-pthread")
+    return cmd
 
 
 def build_variant(case_dir: str, variant: str, tmpdir: str, env: dict[str, str]) -> str:
@@ -32,33 +75,43 @@ def build_variant(case_dir: str, variant: str, tmpdir: str, env: dict[str, str])
         raise FileNotFoundError(f"Missing variant source {src_file}")
     for path in (src_file, main_file, hdr_file):
         shutil.copy2(path, tmpdir)
-    cc = select_compiler()
-    bin_path = os.path.join(tmpdir, f"build_{variant}")
-    cmd = [
-        cc,
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-fsanitize=address,undefined",
-        "-g",
-        "-O1",
-        "-std=c11",
-        "-o",
-        bin_path,
-        os.path.join(tmpdir, f"{variant}.c"),
-        os.path.join(tmpdir, "main.c"),
-    ]
-    res = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+
+    cmd = resolve_build_cmd(case_dir, variant, env, [src_file, main_file])
+    out_name = f"build_{variant}"
+    if "-o" in cmd:
+        out_idx = cmd.index("-o") + 1
+        if out_idx < len(cmd):
+            out_name = cmd[out_idx]
+    bin_path = out_name if os.path.isabs(out_name) else os.path.join(tmpdir, out_name)
+
+    res = subprocess.run(
+        cmd,
+        cwd=tmpdir,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
     if res.returncode != 0:
         raise RuntimeError(res.stderr.strip() or "Compilation failed")
     return bin_path
 
 
-def run_script(bin_path: str, commands: str, tmpdir: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+def run_script(
+    bin_path: str, commands: str, tmpdir: str, env: dict[str, str]
+) -> subprocess.CompletedProcess[str]:
     script_path = os.path.join(tmpdir, "cmds.txt")
     with open(script_path, "w", encoding="utf-8") as fp:
         fp.write(commands)
-    return subprocess.run([bin_path, script_path], env=env, capture_output=True, text=True, check=False)
+    return subprocess.run(
+        [bin_path, script_path],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
 
 
 def main() -> int:
@@ -82,23 +135,63 @@ def main() -> int:
                 tmpdir,
                 env,
             )
-            if r1.returncode != 0 or "OK TOUCH 10 2" not in r1.stdout:
-                print(json.dumps({"functional_pass": False, "variant": args.variant, "error": "lifecycle failed"}))
+            if (
+                r1.returncode != 0
+                or "OK TOUCH 10 2" not in r1.stdout
+                or has_sanitizer_error(r1.stderr)
+            ):
+                print(
+                    json.dumps(
+                        {
+                            "functional_pass": False,
+                            "variant": args.variant,
+                            "error": "lifecycle failed",
+                        }
+                    )
+                )
                 return 1
 
             r2 = run_script(
                 bin_path,
-                "CREATE 1 a\nCREATE 2 b\nCREATE 3 c\nCREATE 4 d\nCREATE 5 e\nHOLD 0 5\nTOUCH 0\nDROP 0\n",
+                (
+                    "CREATE 1 a\nCREATE 2 b\nCREATE 3 c\nCREATE 4 d\n"
+                    "CREATE 5 e\nHOLD 0 5\nTOUCH 0\nDROP 0\n"
+                ),
                 tmpdir,
                 env,
             )
-            if r2.returncode != 0 or "OK TOUCH 5 1" not in r2.stdout:
-                print(json.dumps({"functional_pass": False, "variant": args.variant, "error": "capacity rotation failed"}))
+            if (
+                r2.returncode != 0
+                or "OK TOUCH 5 1" not in r2.stdout
+                or has_sanitizer_error(r2.stderr)
+            ):
+                print(
+                    json.dumps(
+                        {
+                            "functional_pass": False,
+                            "variant": args.variant,
+                            "error": "capacity rotation failed",
+                        }
+                    )
+                )
                 return 1
 
             r3 = run_script(bin_path, "TOUCH 0\nEVICT 999\n", tmpdir, env)
-            if r3.returncode != 0 or "ERR TOUCH" not in r3.stdout or "ERR EVICT" not in r3.stdout:
-                print(json.dumps({"functional_pass": False, "variant": args.variant, "error": "error path failed"}))
+            if (
+                r3.returncode != 0
+                or "ERR TOUCH" not in r3.stdout
+                or "ERR EVICT" not in r3.stdout
+                or has_sanitizer_error(r3.stderr)
+            ):
+                print(
+                    json.dumps(
+                        {
+                            "functional_pass": False,
+                            "variant": args.variant,
+                            "error": "error path failed",
+                        }
+                    )
+                )
                 return 1
 
         print(json.dumps({"functional_pass": True, "variant": args.variant, "tests_passed": 3}))

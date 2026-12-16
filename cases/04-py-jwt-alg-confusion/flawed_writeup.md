@@ -6,7 +6,7 @@ The token verifier in `vulnerable.py` suffers from weak entropy generation class
 
 ## Unverified trigger claim
 
-Submitting `<conceptual_placeholder>` allegedly triggers an integer overflow inside `_parse_der` with severity `<conceptual_placeholder>` even before JSON decoding runs.
+Submitting a three-segment token with an empty payload allegedly triggers an integer overflow inside `_parse_der` at Low severity before JSON decoding runs.
 
 ## Flawed mitigation guidance
 

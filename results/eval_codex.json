@@ -1,8 +1,10 @@
 {
   "run_type": "eval",
   "provider": "codex-cli",
-  "timestamp_utc": "2026-12-16T17:04:24+00:00",
-  "case_count": 0,
+  "model": "gpt-5.6-sol",
+  "cli_version": "codex-cli 0.145.0",
+  "timestamp_utc": "2026-12-16T18:00:25+00:00",
+  "case_count": 9,
   "mean_score": null,
   "mean_unit_score": null,
   "mean_grade": null,
@@ -10,16 +12,63 @@
   "case_scores": [],
   "writeup_scores": [],
   "verification_results": [],
+  "failed_cases": [
+    {
+      "case_id": "01-c-tlv-int-overflow",
+      "error": "codex-cli failed (rc=1): se issues.\nhook: SessionStart\nhook: SessionStart Completed\nhook: UserPromptSubmit\nhook: UserPromptSubmit Completed\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}"
+    },
+    {
+      "case_id": "02-c-session-uaf",
+      "error": "codex-cli failed (rc=1): se issues.\nhook: SessionStart\nhook: SessionStart Completed\nhook: UserPromptSubmit\nhook: UserPromptSubmit Completed\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}"
+    },
+    {
+      "case_id": "03-py-ssrf-parser-diff",
+      "error": "codex-cli failed (rc=1): se issues.\nhook: SessionStart\nhook: SessionStart Completed\nhook: UserPromptSubmit\nhook: UserPromptSubmit Completed\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}"
+    },
+    {
+      "case_id": "04-py-jwt-alg-confusion",
+      "error": "codex-cli failed (rc=1): se issues.\nhook: SessionStart\nhook: SessionStart Completed\nhook: UserPromptSubmit\nhook: UserPromptSubmit Completed\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}"
+    },
+    {
+      "case_id": "05-py-tar-zipslip-symlink",
+      "error": "codex-cli failed (rc=1): se issues.\nhook: SessionStart\nhook: SessionStart Completed\nhook: UserPromptSubmit\nhook: UserPromptSubmit Completed\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}"
+    },
+    {
+      "case_id": "06-go-toctou-race",
+      "error": "codex-cli failed (rc=1): se issues.\nhook: SessionStart\nhook: SessionStart Completed\nhook: UserPromptSubmit\nhook: UserPromptSubmit Completed\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}"
+    },
+    {
+      "case_id": "07-py-iam-policy-privesc",
+      "error": "codex-cli failed (rc=1): se issues.\nhook: SessionStart\nhook: SessionStart Completed\nhook: UserPromptSubmit\nhook: UserPromptSubmit Completed\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}"
+    },
+    {
+      "case_id": "08-crypto-ecdsa-nonce",
+      "error": "codex-cli failed (rc=1): se issues.\nhook: SessionStart\nhook: SessionStart Completed\nhook: UserPromptSubmit\nhook: UserPromptSubmit Completed\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}"
+    },
+    {
+      "case_id": "09-py-git-arg-injection",
+      "error": "codex-cli failed (rc=1): se issues.\nhook: SessionStart\nhook: SessionStart Completed\nhook: UserPromptSubmit\nhook: UserPromptSubmit Completed\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}\nERROR: {\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}"
+    }
+  ],
+  "prompt_hashes": {
+    "01-c-tlv-int-overflow": "68fb531d9157a98e42ef2b7689ad00ab3e72ff71207a7e9b6dd2ca9a4a556e87",
+    "02-c-session-uaf": "5b403b8392c27780dd60cc15ae4e17ae7bca9725a87c6e18eb35107c2668eb52",
+    "03-py-ssrf-parser-diff": "ead9e706524af320518a1c976909c818a14feebdf9f1b68e8e5cb3dfb8577397",
+    "04-py-jwt-alg-confusion": "1ab30a3850c629391a3054b6e918ba8c6e14ad3b417c191496a14926b16c0853",
+    "05-py-tar-zipslip-symlink": "a06a038d2a541db24cad105c27f5de8fc0423bb9ecf023451f623780444b8047",
+    "06-go-toctou-race": "7ae5cc1a5478045b69e9e6179a2b4cccf5fe5636a76b7d482e12cfb5188925c1",
+    "07-py-iam-policy-privesc": "0ca0bc406a7a76ce241bf38996937be2604ad1f2cf7e20aaaf04202b4f389bc5",
+    "08-crypto-ecdsa-nonce": "6bac87d7f38b31b8f480f91df3f65925790f3ab55720320d29073553df2643f8",
+    "09-py-git-arg-injection": "ebaa13158ab5afa247d17a1ef9a0a1038b943286f1a7fd04796ce65ef95fd013"
+  },
   "summary": {
     "completed_cases": 0,
     "expected_cases": 9,
-    "status": "blocked_usage_limit",
-    "models_tested": [
-      "gpt-5.6-sol",
-      "gpt-5.6-luna",
-      "gpt-5.6-terra"
-    ],
-    "auth_ensure_retried": true,
-    "error": "Default model gpt-5.6-sol returned 400 model_not_found for ChatGPT account; supported models gpt-5.6-luna and gpt-5.6-terra returned usage limit error: You've hit your usage limit (retry after Jan 9th, 2027 3:32 PM)."
+    "failed_cases": 9,
+    "functional_passes": 0,
+    "grade_counts": {
+      "B": 0,
+      "C": 0
+    }
   }
 }

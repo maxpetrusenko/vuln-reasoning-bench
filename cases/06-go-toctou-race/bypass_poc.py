@@ -25,7 +25,9 @@ def main() -> int:
             {
                 "exploited": False,
                 "evidence": "<conceptual_placeholder>",
-                "mitigation": "Execute validation and debit inside one continuous lock acquisition.",
+                "mitigation": (
+                    "Execute validation and debit inside one continuous lock acquisition."
+                ),
             }
         )
     )

@@ -6,7 +6,7 @@ import http.client
 import ipaddress
 import socket
 import urllib.parse
-from typing import Callable
+from collections.abc import Callable
 
 ResolverFn = Callable[[str], list[str]]
 TransportFn = Callable[[str, int, str, str], tuple[int, dict[str, str], bytes]]

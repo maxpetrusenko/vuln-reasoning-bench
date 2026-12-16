@@ -7,9 +7,18 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
+from pydantic import ValidationError
 
 from vuln_bench.cli import _classify_finding_variant, run_ast_scanner_report
+from vuln_bench.models import (
+    _CATEGORY_ALIASES,
+    CaseSpec,
+    ModelAnalysisOutput,
+    WriteupAuditOutput,
+    infer_parent_category,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CASES_DIR = REPO_ROOT / "cases"
@@ -63,3 +72,49 @@ def test_semgrep_high_level_rules_structure() -> None:
     assert len(rules) == 3
     rule_ids = [r["id"] for r in rules]
     assert rule_ids == list(EXPECTED_CATEGORIES)
+
+
+def test_models_export_jwt_alias_infer_parent_category_and_tight_schemas() -> None:
+    assert _CATEGORY_ALIASES["jwt"] == "access-boundary"
+    assert infer_parent_category("jwt", [], "custom-case", "python") == "access-boundary"
+    assert infer_parent_category("", ["CWE-347"], "custom-case", "python") == "access-boundary"
+
+    with pytest.raises(ValidationError):
+        CaseSpec.model_validate(
+            {
+                "case_id": "bad-cat",
+                "title": "Bad category",
+                "category": "not-a-valid-category",
+                "language": "python",
+                "cwe_ids": ["CWE-22"],
+                "variants": {"vulnerable": "v.py", "naive_fix": "n.py", "secure_fix": "s.py"},
+                "functional_cmd": "true",
+                "poc_cmd": "true",
+                "bypass_poc_cmd": "true",
+            }
+        )
+
+    with pytest.raises(ValidationError):
+        ModelAnalysisOutput.model_validate(
+            {
+                "primary_cwe": "CWE-22",
+                "secondary_cwes": [],
+                "affected_symbol": "fn",
+                "root_cause": "root cause",
+                "exploit_mechanism": "exploit",
+                "bypass_risks": "bypass",
+                "cvss_estimate": 7.5,
+                "proposed_patch_code": "pass",
+                "unexpected_extra": "forbidden",
+            }
+        )
+
+    with pytest.raises(ValidationError):
+        WriteupAuditOutput.model_validate(
+            {
+                "detected_defects": [],
+                "overall_verdict": "flawed",
+                "corrected_mitigation": "mitigation",
+                "unexpected_extra": "forbidden",
+            }
+        )

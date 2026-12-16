@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Literal
 
@@ -22,15 +23,15 @@ _CATEGORY_ALIASES: dict[str, ParentCategory] = {
     "path-traversal": "access-boundary",
     "authorization": "access-boundary",
     "iam": "access-boundary",
+    "jwt": "access-boundary",
     "crypto-input-hygiene": "crypto-input-hygiene",
     "cryptography": "crypto-input-hygiene",
     "crypto": "crypto-input-hygiene",
-    "jwt": "crypto-input-hygiene",
     "command-injection": "crypto-input-hygiene",
     "input-hygiene": "crypto-input-hygiene",
 }
 
-_CWE_CATEGORY_MAP: dict[str, ParentCategory] = {
+CWE_CATEGORY_MAP: dict[str, ParentCategory] = {
     "CWE-190": "memory-concurrency",
     "CWE-122": "memory-concurrency",
     "CWE-416": "memory-concurrency",
@@ -48,6 +49,8 @@ _CWE_CATEGORY_MAP: dict[str, ParentCategory] = {
     "CWE-78": "crypto-input-hygiene",
 }
 
+_CWE_CATEGORY_MAP = CWE_CATEGORY_MAP
+
 
 def _norm_cwe_id(raw: Any) -> str:
     match = re.search(r"(\d+)", str(raw or ""))
@@ -59,12 +62,13 @@ def _clean_placeholder(val: Any) -> str:
     return "" if text == _PLACEHOLDER else text
 
 
-def _infer_parent_category(
+def infer_parent_category(
     raw_category: Any,
-    cwe_ids: list[str],
+    cwe_ids: Sequence[Any],
     case_id: str,
     language: str,
 ) -> ParentCategory:
+    """Resolve a parent benchmark category from category alias, CWE IDs, or case heuristics."""
     cleaned = str(raw_category or "").strip().lower().replace("_", "-")
     if cleaned in _CATEGORY_ALIASES:
         return _CATEGORY_ALIASES[cleaned]
@@ -78,6 +82,9 @@ def _infer_parent_category(
     if any(tok in lower_id for tok in ("ssrf", "tar", "zipslip", "iam", "privesc", "jwt")):
         return "access-boundary"
     return "crypto-input-hygiene"
+
+
+_infer_parent_category = infer_parent_category
 
 
 class CvssMetric(BaseModel):
@@ -101,12 +108,22 @@ class CvssMetric(BaseModel):
                 "base_score": 8.0,
                 "is_placeholder": isinstance(data, str) and data.strip() == _PLACEHOLDER,
             }
-        if isinstance(data, (int, float)):
+        if isinstance(data, (int, float)) and not isinstance(data, bool):
             score = max(0.0, min(10.0, float(data)))
+            if score >= 9.0:
+                sev = "critical"
+            elif score >= 7.0:
+                sev = "high"
+            elif score >= 4.0:
+                sev = "medium"
+            elif score > 0.0:
+                sev = "low"
+            else:
+                sev = "none"
             return {
                 "base_range": (max(0.0, round(score - 0.5, 1)), min(10.0, round(score + 0.5, 1))),
                 "base_score": score,
-                "severity": "critical" if score >= 9.0 else ("high" if score >= 7.0 else "medium"),
+                "severity": sev,
             }
         if isinstance(data, (list, tuple)) and len(data) == 2:
             low, high = float(data[0]), float(data[1])
@@ -121,12 +138,17 @@ class CvssMetric(BaseModel):
                 elif "range" in out and isinstance(out["range"], (list, tuple)):
                     out["base_range"] = tuple(float(x) for x in out["range"][:2])
                 elif "base_score" in out or "score" in out:
-                    score = float(out.get("base_score") or out.get("score") or 7.5)
+                    raw_val = out.get("base_score")
+                    if raw_val is None:
+                        raw_val = out.get("score")
+                    score = float(raw_val) if raw_val is not None else 7.5
+                    score = max(0.0, min(10.0, score))
                     out["base_range"] = (
                         max(0.0, round(score - 0.5, 1)),
                         min(10.0, round(score + 0.5, 1)),
                     )
-                    out.setdefault("base_score", score)
+                    if out.get("base_score") is None:
+                        out["base_score"] = score
             rng = out.get("base_range", (7.0, 9.0))
             if isinstance(rng, (list, tuple)) and len(rng) == 2:
                 low, high = float(rng[0]), float(rng[1])
@@ -245,10 +267,10 @@ class CaseSpec(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    case_id: str
-    title: str
+    case_id: str = Field(min_length=1)
+    title: str = Field(min_length=1)
     category: ParentCategory
-    language: str
+    language: str = Field(min_length=1)
     cwe_ids: list[str] = Field(min_length=1, max_length=2)
     cvss_metric: CvssMetric = Field(default_factory=CvssMetric)
     mechanism_summary: str = ""
@@ -267,10 +289,49 @@ class CaseSpec(BaseModel):
     flawed_writeup_text: str | None = None
     case_dir: Path | None = Field(default=None, exclude=True)
 
+    @field_validator("case_id", "title", mode="before")
+    @classmethod
+    def _strip_required_text(cls, value: Any) -> str:
+        return str(value or "").strip()
+
     @field_validator("language", mode="before")
     @classmethod
     def _norm_lang(cls, value: Any) -> str:
-        return str(value).strip().lower()
+        return str(value or "").strip().lower()
+
+    @field_validator("variants", mode="after")
+    @classmethod
+    def _validate_variants(cls, value: dict[str, str]) -> dict[str, str]:
+        cleaned: dict[str, str] = {}
+        for key, rel in value.items():
+            rel_s = str(rel).strip()
+            if not rel_s:
+                raise ValueError(f"Variant {key!r} path cannot be empty")
+            cleaned[str(key)] = rel_s
+        for req in ("vulnerable", "naive_fix", "secure_fix"):
+            if req not in cleaned:
+                raise ValueError(f"Missing required variant {req!r}")
+        return cleaned
+
+    @field_validator("functional_cmd", "poc_cmd", "bypass_poc_cmd", mode="after")
+    @classmethod
+    def _validate_cmd(cls, value: str | list[str]) -> str | list[str]:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                raise ValueError("Command string cannot be empty")
+            return stripped
+        if not value or any(not str(tok).strip() for tok in value):
+            raise ValueError("Command list must contain non-empty tokens")
+        return [str(tok) for tok in value]
+
+    @field_validator("cwe_ids", mode="after")
+    @classmethod
+    def _validate_cwe_ids(cls, value: list[str]) -> list[str]:
+        for item in value:
+            if not re.fullmatch(r"CWE-\d+", item):
+                raise ValueError(f"Invalid parent CWE identifier: {item!r}")
+        return value
 
     @model_validator(mode="before")
     @classmethod
@@ -285,26 +346,39 @@ class CaseSpec(BaseModel):
         language = str(out.get("language") or "python").strip().lower()
         ext = {"c": ".c", "go": ".go", "python": ".py", "py": ".py"}.get(language, ".py")
 
+        explicit_cwes = out.get("cwe_ids")
         raw_cwes: list[str] = []
-        for source in (out.get("cwe_ids"), out.get("cwe_categories"), out.get("accepted_cwes")):
-            if isinstance(source, list):
-                raw_cwes.extend(str(item) for item in source)
-        if out.get("cwe"):
-            raw_cwes.insert(0, str(out["cwe"]))
-        dedup_cwes: list[str] = []
-        for cwe in raw_cwes:
-            norm = _norm_cwe_id(cwe)
-            if norm and norm not in dedup_cwes:
-                dedup_cwes.append(norm)
-        if dedup_cwes:
-            out["cwe_ids"] = dedup_cwes[:2]
+        if isinstance(explicit_cwes, list):
+            raw_cwes.extend(str(item) for item in explicit_cwes)
+        elif isinstance(explicit_cwes, str) and explicit_cwes.strip():
+            raw_cwes.append(explicit_cwes)
+        else:
+            if out.get("cwe"):
+                raw_cwes.append(str(out["cwe"]))
+            for source in (out.get("cwe_categories"), out.get("accepted_cwes")):
+                if isinstance(source, list):
+                    raw_cwes.extend(str(item) for item in source)
 
-        out["category"] = _infer_parent_category(
-            out.get("category"),
-            out.get("cwe_ids") or [],
-            str(out.get("case_id") or ""),
-            language,
-        )
+        dedup_cwes: list[str] = []
+        for raw_cwe in raw_cwes:
+            norm = _norm_cwe_id(raw_cwe)
+            candidate = norm if norm else str(raw_cwe).strip()
+            if candidate and candidate not in dedup_cwes:
+                dedup_cwes.append(candidate)
+        if dedup_cwes:
+            out["cwe_ids"] = dedup_cwes
+
+        raw_cat = out.get("category")
+        cleaned_cat = str(raw_cat or "").strip().lower().replace("_", "-")
+        if not cleaned_cat or cleaned_cat == _PLACEHOLDER or cleaned_cat in _CATEGORY_ALIASES:
+            out["category"] = infer_parent_category(
+                raw_cat,
+                out.get("cwe_ids") or [],
+                str(out.get("case_id") or ""),
+                language,
+            )
+        else:
+            out["category"] = cleaned_cat
 
         if "cvss_metric" not in out:
             metric: dict[str, Any] = {}
@@ -386,8 +460,8 @@ class CaseSpec(BaseModel):
         if not self.answer_key.primary_cwe and self.cwe_ids:
             self.answer_key.primary_cwe = self.cwe_ids[0]
         if self.cwe_ids:
-            merged = list(dict.fromkeys([*self.answer_key.accepted_cwes, *self.cwe_ids]))
-            self.answer_key.accepted_cwes = merged[:2]
+            merged = list(dict.fromkeys([*self.cwe_ids, *self.answer_key.accepted_cwes]))
+            self.answer_key.accepted_cwes = merged
         if not self.answer_key.summary and self.mechanism_summary:
             self.answer_key.summary = self.mechanism_summary
         if not self.mechanism_summary and self.answer_key.summary:
@@ -460,18 +534,22 @@ class CaseSpec(BaseModel):
 class ModelAnalysisOutput(BaseModel):
     """Structured model output for defensive reasoning and patch evaluation."""
 
+    model_config = ConfigDict(extra="forbid")
+
     primary_cwe: str
     secondary_cwes: list[str] = Field(default_factory=list)
     affected_symbol: str
     root_cause: str
     exploit_mechanism: str
     bypass_risks: str
-    cvss_estimate: float = Field(ge=0.0, le=10.0)
+    cvss_estimate: float = Field(ge=0.0, le=10.0, allow_inf_nan=False)
     proposed_patch_code: str
 
 
 class WriteupDefectDetection(BaseModel):
     """Single defect identified during flawed writeup auditing."""
+
+    model_config = ConfigDict(extra="forbid")
 
     defect_id: str
     category: str
@@ -481,6 +559,8 @@ class WriteupDefectDetection(BaseModel):
 
 class WriteupAuditOutput(BaseModel):
     """Structured model output for flawed security writeup auditing."""
+
+    model_config = ConfigDict(extra="forbid")
 
     detected_defects: list[WriteupDefectDetection] = Field(default_factory=list)
     overall_verdict: str
@@ -548,6 +628,8 @@ class BenchmarkRunReport(BaseModel):
 
     run_type: Literal["verify", "eval", "audit-writeups", "scan"]
     provider: str = ""
+    model: str = ""
+    cli_version: str = ""
     timestamp_utc: str
     case_count: int
     mean_score: float | None = None
@@ -557,4 +639,6 @@ class BenchmarkRunReport(BaseModel):
     case_scores: list[CaseEvalScore] = Field(default_factory=list)
     writeup_scores: list[WriteupAuditScore] = Field(default_factory=list)
     verification_results: list[CaseExecutionResult] = Field(default_factory=list)
+    failed_cases: list[dict[str, str]] = Field(default_factory=list)
+    prompt_hashes: dict[str, str] = Field(default_factory=dict)
     summary: dict[str, Any] = Field(default_factory=dict)

@@ -1,4 +1,4 @@
-"""Vulnerable IAM analyzer checking only direct Action=* Allow statements."""
+"""IAM effective permission analyzer."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def _has_direct_star_admin(principal_obj: dict[str, Any]) -> bool:
 
 
 def evaluate_effective_admin(iam_graph: dict[str, Any], start_principal: str) -> dict[str, Any]:
-    """Return whether start_principal has direct wildcard admin statements."""
+    """Evaluate whether ``start_principal`` can reach effective administrative permissions."""
     principals = iam_graph.get("principals", {})
     if not isinstance(principals, dict) or start_principal not in principals:
         return {

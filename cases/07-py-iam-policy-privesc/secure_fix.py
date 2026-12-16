@@ -179,7 +179,7 @@ def _transition_edges(
 
 
 def evaluate_effective_admin(iam_graph: dict[str, Any], start_principal: str) -> dict[str, Any]:
-    """Compute transitive admin reachability across AssumeRole, PassRole, and IAM self-escalation."""
+    """Compute transitive admin reachability across AssumeRole, PassRole, and self-escalation."""
     if not isinstance(iam_graph, dict) or not isinstance(start_principal, str):
         raise ValueError("iam_graph must be a dict and start_principal a string")
 

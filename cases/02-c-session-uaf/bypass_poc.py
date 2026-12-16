@@ -25,7 +25,10 @@ def main() -> int:
             {
                 "exploited": False,
                 "evidence": "<conceptual_placeholder>",
-                "mitigation": "Use reference counting with generation validation across all aliases and evictions.",
+                "mitigation": (
+                    "Use reference counting with generation validation across all aliases"
+                    " and evictions."
+                ),
             }
         )
     )

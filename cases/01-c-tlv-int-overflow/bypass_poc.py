@@ -25,7 +25,10 @@ def main() -> int:
             {
                 "exploited": False,
                 "evidence": "<conceptual_placeholder>",
-                "mitigation": "Validate overflow-safe product and total allocation size in size_t before allocation.",
+                "mitigation": (
+                    "Validate overflow-safe product and total allocation size in size_t"
+                    " before allocation."
+                ),
             }
         )
     )

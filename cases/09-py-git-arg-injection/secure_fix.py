@@ -2,11 +2,40 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import subprocess
 import urllib.parse
 
 SAFE_PROTOCOLS = {"https", "http", "ssh", "git", "file"}
+
+
+def _has_disallowed_remote_helper(repo_url: str, parsed: urllib.parse.SplitResult) -> bool:
+    scheme = parsed.scheme
+    if "::" in scheme:
+        return True
+    if scheme and repo_url[len(scheme) :].startswith("::"):
+        return True
+    if not parsed.netloc and "::" in repo_url.split("/", 1)[0]:
+        return True
+    if parsed.netloc:
+        userinfo, sep, host_port = parsed.netloc.rpartition("@")
+        if sep and "::" in userinfo:
+            return True
+        if host_port.startswith("["):
+            end_bracket = host_port.find("]")
+            if end_bracket == -1:
+                return True
+            literal = host_port[1:end_bracket]
+            try:
+                ipaddress.ip_address(literal)
+            except ValueError:
+                return True
+            if "::" in host_port[end_bracket + 1 :]:
+                return True
+        elif "::" in host_port:
+            return True
+    return False
 
 
 def clone_repo(
@@ -21,17 +50,25 @@ def clone_repo(
         raise ValueError("whitespace or control character forbidden in repo_url")
     if repo_url.startswith("-"):
         raise ValueError("leading hyphen forbidden in repo_url")
-    if "::" in repo_url.split("/", 1)[0]:
-        raise ValueError("git remote helper syntax forbidden")
 
     normalized_schemes = tuple(s.lower() for s in allowed_schemes)
     if not normalized_schemes or any(s not in SAFE_PROTOCOLS for s in normalized_schemes):
         raise ValueError("invalid allowed_schemes configuration")
 
     parsed = urllib.parse.urlsplit(repo_url)
+    if _has_disallowed_remote_helper(repo_url, parsed):
+        raise ValueError("git remote helper syntax forbidden")
+
     scheme = parsed.scheme.lower()
     if scheme not in normalized_schemes:
         raise ValueError(f"scheme {parsed.scheme!r} is not allowed")
+    if not repo_url[len(parsed.scheme) :].startswith("://"):
+        raise ValueError("missing URL authority separator")
+
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError("invalid URL port") from exc
 
     if scheme == "file":
         if parsed.netloc not in ("", "localhost") or not parsed.path:

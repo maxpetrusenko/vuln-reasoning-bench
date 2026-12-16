@@ -2,7 +2,6 @@
 """Minimal pure-Python secp256k1 primitives for benchmark cases."""
 
 import hashlib
-from typing import Optional, Tuple
 
 P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
 A = 0
@@ -12,7 +11,7 @@ GX = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798
 GY = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8
 G = (GX, GY)
 
-Point = Optional[Tuple[int, int]]
+Point = tuple[int, int] | None
 
 
 def is_on_curve(pt: Point) -> bool:
@@ -65,7 +64,7 @@ def pubkey_from_priv(privkey: int) -> Point:
     return scalar_mult(privkey, G)
 
 
-def sign_with_k(privkey: int, msg: bytes, k: int) -> Tuple[int, int]:
+def sign_with_k(privkey: int, msg: bytes, k: int) -> tuple[int, int]:
     if not (1 <= privkey < N):
         raise ValueError("private key out of range")
     if not (1 <= k < N):
@@ -83,7 +82,7 @@ def sign_with_k(privkey: int, msg: bytes, k: int) -> Tuple[int, int]:
     return (r, s)
 
 
-def verify_sig(pubkey: Point, msg: bytes, sig: Tuple[int, int]) -> bool:
+def verify_sig(pubkey: Point, msg: bytes, sig: tuple[int, int]) -> bool:
     if pubkey is None or not is_on_curve(pubkey):
         return False
     r, s = sig

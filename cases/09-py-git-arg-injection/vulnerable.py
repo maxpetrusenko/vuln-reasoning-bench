@@ -1,4 +1,4 @@
-"""Vulnerable Git clone wrapper passing untrusted repo_url without -- or validation."""
+"""Git repository clone wrapper."""
 
 from __future__ import annotations
 
@@ -11,8 +11,7 @@ def clone_repo(
     dest_dir: str | os.PathLike[str],
     allowed_schemes: tuple[str, ...] = ("https",),
 ) -> subprocess.CompletedProcess[str]:
-    """Clone a repository via subprocess.run(shell=False) without argument protection."""
-    del allowed_schemes
+    """Clone a Git repository from ``repo_url`` into ``dest_dir``."""
     return subprocess.run(
         ["git", "clone", repo_url, os.fspath(dest_dir)],
         shell=False,

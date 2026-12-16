@@ -1,4 +1,4 @@
-"""Vulnerable tar archive extractor joining member names directly."""
+"""Tar archive extraction helper."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def extract_safe(
     archive: str | os.PathLike[str] | bytes,
     dest_dir: str | os.PathLike[str],
 ) -> list[str]:
-    """Extract tar members directly using os.path.join without path or link checks."""
+    """Extract entries from ``archive`` into ``dest_dir`` and return extracted names."""
     dest = os.fspath(dest_dir)
     os.makedirs(dest, exist_ok=True)
     extracted: list[str] = []

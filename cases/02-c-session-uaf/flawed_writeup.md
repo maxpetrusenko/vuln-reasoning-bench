@@ -6,7 +6,7 @@ The session manager in `vulnerable.c` exhibits a double-free condition classifie
 
 ## Unverified trigger claim
 
-Executing `<conceptual_placeholder>` allegedly triggers a null dereference in `session_cmd_create` with severity `<conceptual_placeholder>` regardless of alias state.
+Running a single `CREATE` sequence allegedly triggers a null dereference in `session_cmd_create` at Low severity regardless of alias state.
 
 ## Flawed mitigation guidance
 

@@ -6,8 +6,8 @@ The clone wrapper in `vulnerable.py` contains a SQL injection defect classified 
 
 ## Unverified trigger claim
 
-Passing `<conceptual_placeholder>` allegedly spawns an interactive shell inside `git` with severity `<conceptual_placeholder>` even when the executable is absent.
+Passing a trailing slash in `dest_dir` allegedly spawns an interactive shell inside `git` at Low severity even when the executable is absent.
 
 ## Flawed mitigation guidance
 
-Blocking common shell metacharacters and filtering a single long-option substring prevents command execution without adding `--`, rejecting leading hyphens, or setting `GIT_ALLOW_PROTOCOL`.
+Blocking common shell metacharacters and filtering a single long-option substring prevents command execution without adding `--` or restricting transport schemes.

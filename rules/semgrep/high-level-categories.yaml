@@ -12,9 +12,43 @@ rules:
       parent_cwe: CWE-190 / CWE-416 / CWE-362
       mode: defensive-conceptual
     pattern-either:
-      - pattern: malloc($SIZE)
-      - pattern: free($PTR)
-      - pattern: runtime.Gosched()
+      - patterns:
+          - pattern: malloc($SIZE)
+          - pattern-not-inside: |
+              {
+                ...
+                if (<... SIZE_MAX ...>) { ... }
+                ...
+              }
+          - pattern-not-inside: |
+              {
+                ...
+                if (<... __builtin_mul_overflow(...) ...>) { ... }
+                ...
+              }
+      - patterns:
+          - pattern: free($PTR)
+          - pattern-not: |
+              free($PTR);
+              $PTR = NULL;
+          - pattern-not-inside: |
+              if (<... refcount ...>) {
+                ...
+              }
+      - patterns:
+          - pattern: runtime.Gosched()
+          - pattern-not-inside: |
+              {
+                $MU.Lock();
+                ...
+              }
+      - patterns:
+          - pattern: $A.balance -= $AMT
+          - pattern-not-inside: |
+              {
+                $MU.Lock();
+                ...
+              }
 
   - id: access-boundary
     languages:
@@ -22,28 +56,93 @@ rules:
     severity: WARNING
     message: >
       Verify canonical path containment, outbound IP/redirect validation,
-      and effective authorization boundaries including explicit deny rules.
+      pinned asymmetric signature algorithms, and effective authorization
+      boundaries including explicit deny rules.
     metadata:
       category: access-boundary
-      parent_cwe: CWE-22 / CWE-918 / CWE-863
+      parent_cwe: CWE-22 / CWE-918 / CWE-347 / CWE-863
       mode: defensive-conceptual
     pattern-either:
-      - pattern: os.path.join(...)
-      - pattern: urllib.parse.urlsplit(...)
-      - pattern: stmt.get("Effect")
+      - patterns:
+          - pattern: os.path.join(...)
+          - pattern-not-inside: |
+              def $FUNC(...):
+                ...
+                os.path.commonpath(...)
+                ...
+          - pattern-not-inside: |
+              def $FUNC(...):
+                ...
+                $PATH.is_relative_to(...)
+                ...
+      - patterns:
+          - pattern: urllib.parse.urlsplit(...)
+          - pattern-inside: |
+              def $FUNC(...):
+                ...
+                if <... ("http", "https") ...>:
+                  ...
+                ...
+          - pattern-not-inside: |
+              def $FUNC(...):
+                ...
+                ipaddress.ip_address(...)
+                ...
+          - pattern-not-inside: |
+              def $FUNC(...):
+                ...
+                ipaddress.ip_network(...)
+                ...
+          - pattern-not-inside: |
+              def $FUNC(...):
+                ...
+                _validate_public_ip(...)
+                ...
+      - patterns:
+          - pattern: $HDR.get("alg", ...)
+          - pattern-not-inside: |
+              if $HDR.get("alg") != $EXPECTED:
+                ...
+          - pattern-not-inside: |
+              if $HDR.get("alg") == $EXPECTED:
+                ...
+      - patterns:
+          - pattern: $STMT.get("Effect")
+          - pattern-not-inside: |
+              def $FUNC(...):
+                ...
+                if $EFF == "Deny":
+                  ...
 
   - id: crypto-input-hygiene
     languages:
       - python
     severity: WARNING
     message: >
-      Verify pinned asymmetric signature algorithms, per-message RFC 6979
-      or CSPRNG nonces, and strict command argument isolation.
+      Verify per-message RFC 6979 or CSPRNG nonces and strict command
+      argument isolation.
     metadata:
       category: crypto-input-hygiene
-      parent_cwe: CWE-347 / CWE-323 / CWE-88
+      parent_cwe: CWE-323 / CWE-88
       mode: defensive-conceptual
     pattern-either:
-      - pattern: sign_with_k(...)
-      - pattern: subprocess.run(...)
-      - pattern: header.get("alg")
+      - patterns:
+          - pattern: sign_with_k(...)
+          - pattern-not-inside: |
+              def $FUNC(...):
+                ...
+                hmac.new(...)
+                ...
+          - pattern-not-inside: |
+              def $FUNC(...):
+                ...
+                secrets.randbelow(...)
+                ...
+      - patterns:
+          - pattern: subprocess.run(["git", "clone", ...], ...)
+          - pattern-not: subprocess.run([..., "--", ...], ...)
+          - pattern-not-inside: |
+              def $FUNC(...):
+                ...
+                env["GIT_ALLOW_PROTOCOL"] = ...
+                ...

@@ -6,7 +6,7 @@ The archive extractor in `vulnerable.py` suffers from a buffer over-read classif
 
 ## Unverified trigger claim
 
-Extracting `<conceptual_placeholder>` allegedly corrupts kernel file descriptors during `shutil.copyfileobj` with severity `<conceptual_placeholder>` on every archive format.
+Extracting an empty compressed tar archive allegedly corrupts kernel file descriptors during `shutil.copyfileobj` at Low severity on every archive format.
 
 ## Flawed mitigation guidance
 

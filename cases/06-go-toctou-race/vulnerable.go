@@ -1,9 +1,6 @@
 package main
 
-import (
-	"errors"
-	"runtime"
-)
+import "errors"
 
 type VulnerableAccount struct {
 	balance int64
@@ -27,7 +24,6 @@ func (a *VulnerableAccount) Withdraw(txID string, amount int64) error {
 	if a.balance < amount {
 		return errors.New("insufficient balance")
 	}
-	runtime.Gosched()
 	a.seen[txID] = true
 	a.balance -= amount
 	return nil

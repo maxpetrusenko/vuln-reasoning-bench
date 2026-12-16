@@ -1,8 +1,22 @@
 CC ?= cc
 TARGET ?= vulnerable
-CFLAGS := -Wall -Wextra -fsanitize=address,undefined -g -O1 -std=c11
+CFLAGS := -Wall -Wextra -fsanitize=address,undefined -g -O1 -std=c11 -I.
 ifeq ($(STRICT),1)
+ifneq ($(TARGET),candidate)
 CFLAGS += -Werror
+endif
+endif
+ifeq ($(shell uname -s),Darwin)
+ifeq ($(origin DEVELOPER_DIR),undefined)
+ifneq ($(wildcard /Applications/Xcode.app/Contents/Developer),)
+export DEVELOPER_DIR := /Applications/Xcode.app/Contents/Developer
+endif
+endif
+endif
+ifneq ($(wildcard $(TARGET).c),)
+ifeq ($(shell grep -qs pthread $(TARGET).c main.c 2>/dev/null && echo 1),1)
+CFLAGS += -pthread
+endif
 endif
 BIN := build_$(TARGET)
 

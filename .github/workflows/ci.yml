@@ -37,13 +37,25 @@ jobs:
         run: uv sync --dev
 
       - name: Lint with ruff
-        run: uv run ruff check src/ tests/ rules/
+        run: uv run ruff check src/ tests/ rules/ cases/ fuzz/ scripts/
 
       - name: Run pytest suite
         run: uv run pytest -v
 
       - name: Verify defensive execution invariants
         run: uv run vuln-bench verify
+
+      - name: Run C TLV standalone fuzz checks
+        run: |
+          tmpbin="$(mktemp)"
+          cc -Wall -Wextra -Werror -fsanitize=address,undefined -g -O1 -std=c11 \
+            -DFUZZ_STANDALONE -Icases/01-c-tlv-int-overflow \
+            fuzz/fuzz_tlv.c cases/01-c-tlv-int-overflow/secure_fix.c -o "$tmpbin"
+          "$tmpbin"
+          rm -f "$tmpbin"
+
+      - name: Run Python parser fuzz checks
+        run: uv run python fuzz/fuzz_parsers.py --iterations 60
 
       - name: Evaluate oracle baseline
         run: uv run vuln-bench eval --provider oracle

@@ -25,7 +25,10 @@ def main() -> int:
             {
                 "exploited": False,
                 "evidence": "<conceptual_placeholder>",
-                "mitigation": "Derive per-signature nonces via RFC 6979 keyed by private key and message hash.",
+                "mitigation": (
+                    "Derive per-signature nonces via RFC 6979 keyed by private key"
+                    " and message hash."
+                ),
             }
         )
     )

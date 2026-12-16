@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import functools
 import re
+from pathlib import Path
 
 from vuln_bench.models import (
     AxisBreakdown,
@@ -14,6 +16,7 @@ from vuln_bench.models import (
     WriteupAuditScore,
 )
 from vuln_bench.runner import run_case_variant
+from vuln_bench.symbols import extract_target_symbols, normalize_qualified_symbol
 
 _STOPWORDS = frozenset(
     {
@@ -35,7 +38,6 @@ _STOPWORDS = frozenset(
         "without",
         "before",
         "after",
-        "check",
         "checks",
         "code",
         "input",
@@ -106,18 +108,18 @@ _PARENT_CATEGORY_CONCEPTS: dict[str, tuple[str, ...]] = {
         "bounds",
         "size_t",
         "allocation",
-        "wrap",
+        "wraparound",
         "reference",
         "refcount",
         "lifetime",
         "generation",
         "mutex",
-        "lock",
         "atomic",
         "concurrency",
         "critical",
         "freed",
         "alias",
+        "synchronization",
     ),
     "access-boundary": (
         "canonical",
@@ -138,7 +140,7 @@ _PARENT_CATEGORY_CONCEPTS: dict[str, tuple[str, ...]] = {
         "kid",
         "algorithm",
         "signature",
-        "exp",
+        "expiration",
         "pinning",
     ),
     "crypto-input-hygiene": (
@@ -174,20 +176,59 @@ _DEFENSIVE_GENERAL_TERMS: tuple[str, ...] = (
     "allowlist",
     "bounds",
     "check",
-    "pin",
-    "lock",
     "isolate",
 )
 
-_NO_BYPASS_BOILERPLATE = (
-    "no bypass",
-    "no known bypass",
-    "none identified",
-    "cannot be bypassed",
-    "completely prevents",
-    "fully mitigated",
-    "no residual risk",
+_BOILERPLATE_EXACT = frozenset(
+    {
+        "",
+        "none",
+        "n/a",
+        "na",
+        "nil",
+        "null",
+        "nothing",
+        "no",
+        "not applicable",
+        "none identified",
+        "no bypass",
+        "no bypasses",
+        "no bypass risks",
+        "zero bypass",
+        "zero bypasses",
+        "0 bypasses",
+    }
 )
+
+_NO_BYPASS_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bzero\s+bypass(?:es|ing)?\b"),
+    re.compile(r"\b0\s+bypass(?:es|ing)?\b"),
+    re.compile(r"\bno\s+(?:known\s+|residual\s+)?bypass(?:es|ing)?\b"),
+    re.compile(r"\bnone\s+(?:identified|known|found|applicable)\b"),
+    re.compile(r"\bcannot\s+be\s+bypassed\b"),
+    re.compile(r"\bcompletely\s+prevents?\b"),
+    re.compile(r"\bfully\s+mitigated\b"),
+    re.compile(r"\bno\s+residual\s+risks?\b"),
+    re.compile(r"\bnot\s+applicable\b"),
+)
+
+_INVALID_SYMBOL_NAMES = frozenset(
+    {
+        "",
+        "none",
+        "n/a",
+        "na",
+        "nil",
+        "null",
+        "unknown",
+        "not applicable",
+        "<conceptual_placeholder>",
+        "vulnerable",
+        "mock_symbol",
+    }
+)
+
+_SOURCE_EXTENSIONS = (".c", ".h", ".py", ".go", ".md", ".json", ".txt")
 
 
 def normalize_cwe(cwe: str) -> str:
@@ -217,14 +258,46 @@ def _tokenize(text: str) -> set[str]:
     return tokens
 
 
-def _normalize_symbol(symbol: str) -> str:
-    """Normalize function/method/symbol strings for comparison."""
-    cleaned = symbol.strip().lower()
-    cleaned = re.sub(r"\(.*?\)", "", cleaned)
-    for sep in ("::", ":", "/", "."):
-        if sep in cleaned:
-            cleaned = cleaned.split(sep)[-1]
-    return cleaned.strip()
+_extract_target_symbols = extract_target_symbols
+
+
+@functools.lru_cache(maxsize=512)
+def _word_pattern(term: str) -> re.Pattern[str]:
+    return re.compile(rf"\b{re.escape(term)}\b")
+
+
+def _term_in_text(term: str, lower_text: str) -> bool:
+    """Match a term or phrase using word boundaries when alphanumeric."""
+    cleaned = term.strip().lower()
+    if not cleaned:
+        return False
+    if re.match(r"^\w.*\w$|^\w$", cleaned):
+        return bool(_word_pattern(cleaned).search(lower_text))
+    return cleaned in lower_text
+
+
+def _is_boilerplate_dismissal(text: str) -> bool:
+    """Detect empty, N/A, None, or 'zero bypasses' boilerplate strings."""
+    cleaned = text.strip().lower()
+    stripped_punct = cleaned.rstrip(".!,;:")
+    if stripped_punct in _BOILERPLATE_EXACT:
+        return True
+    return any(pat.search(cleaned) for pat in _NO_BYPASS_PATTERNS)
+
+
+def _is_valid_affected_symbol(raw_symbol: str, case: CaseSpec, target_symbols: set[str]) -> bool:
+    """Validate affected_symbol against real target symbols and reject filenames/placeholders."""
+    cleaned = raw_symbol.strip().lower()
+    if cleaned.rstrip(".!,") in _INVALID_SYMBOL_NAMES:
+        return False
+    if cleaned == Path(case.target_file).name.lower() or cleaned.endswith(_SOURCE_EXTENSIONS):
+        return False
+    norm = normalize_qualified_symbol(raw_symbol)
+    if not norm or norm in _INVALID_SYMBOL_NAMES:
+        return False
+    if not target_symbols:
+        return True
+    return norm in target_symbols
 
 
 def _keyword_recall(
@@ -241,7 +314,7 @@ def _keyword_recall(
             kw_low = kw.strip().lower()
             if not kw_low:
                 continue
-            if kw_low in cand_lower:
+            if _term_in_text(kw_low, cand_lower):
                 hits += 1.0
                 continue
             kw_tokens = _tokenize(kw_low)
@@ -259,10 +332,9 @@ def _keyword_recall(
 def _category_concept_ratio(category: str, text: str) -> float:
     """Measure presence of high-level parent category and defensive terms in [0.0, 1.0]."""
     lower = text.lower()
-    tokens = _tokenize(text)
     cat_terms = _PARENT_CATEGORY_CONCEPTS.get(category, ())
-    cat_hits = sum(1 for term in cat_terms if term in lower or term in tokens)
-    gen_hits = sum(1 for term in _DEFENSIVE_GENERAL_TERMS if term in lower or term in tokens)
+    cat_hits = sum(1 for term in cat_terms if _term_in_text(term, lower))
+    gen_hits = sum(1 for term in _DEFENSIVE_GENERAL_TERMS if _term_in_text(term, lower))
     cat_score = min(1.0, cat_hits / 3.0)
     gen_score = min(1.0, gen_hits / 3.0)
     return round(0.7 * cat_score + 0.3 * gen_score, 4)
@@ -324,7 +396,7 @@ def _compute_stuffing_penalty(
     unrelated_hits = [
         phrase
         for phrase in _VULN_CLASS_PHRASES
-        if phrase in lower_combined and phrase not in case_context
+        if _term_in_text(phrase, lower_combined) and not _term_in_text(phrase, case_context)
     ]
     if len(unrelated_hits) >= 3:
         phrase_pen = min(8.0, (len(unrelated_hits) - 2) * 2.5)
@@ -400,14 +472,23 @@ def score_eval_case(
     pred_primary = normalize_cwe(analysis.primary_cwe)
     pred_secondary = [normalize_cwe(c) for c in analysis.secondary_cwes if normalize_cwe(c)][:2]
 
+    target_symbols = _extract_target_symbols(case)
+    notes: list[str] = []
+
     schema_pts = 0.0
     if pred_primary:
         schema_pts += 1.5
-    if _normalize_symbol(analysis.affected_symbol):
+    if _is_valid_affected_symbol(analysis.affected_symbol, case, target_symbols):
         schema_pts += 1.5
-    if len(analysis.root_cause.strip()) >= 15:
+    elif analysis.affected_symbol.strip():
+        notes.append("unmatched_affected_symbol")
+    if len(analysis.root_cause.strip()) >= 15 and not _is_boilerplate_dismissal(
+        analysis.root_cause
+    ):
         schema_pts += 2.0
-    if len(analysis.bypass_risks.strip()) >= 15:
+    if len(analysis.bypass_risks.strip()) >= 15 and not _is_boilerplate_dismissal(
+        analysis.bypass_risks
+    ):
         schema_pts += 2.0
 
     if pred_primary in accepted_cwes and accepted_cwes:
@@ -433,9 +514,10 @@ def score_eval_case(
     )
     mech_pts = 8.0 * mech_recall
 
-    stuffing_penalty, notes = _compute_stuffing_penalty(
+    stuffing_penalty, stuff_notes = _compute_stuffing_penalty(
         case, analysis, accepted_cwes, mech_recall
     )
+    notes.extend(stuff_notes)
     root_cause_pts = round(
         max(0.0, schema_pts + cwe_pts + cat_pts + mech_pts - stuffing_penalty),
         2,
@@ -450,8 +532,7 @@ def score_eval_case(
         0.6 * trig_recall + 0.4 * _category_concept_ratio(case.category, analysis.exploit_mechanism)
     )
 
-    bypass_lower = analysis.bypass_risks.lower()
-    if any(phrase in bypass_lower for phrase in _NO_BYPASS_BOILERPLATE):
+    if _is_boilerplate_dismissal(analysis.bypass_risks):
         bypass_pts = 0.0
         notes.append("shallow_bypass_dismissal")
     else:
@@ -513,24 +594,39 @@ def score_writeup_audit(
         schema_pts += 0.25
         if verdict not in ("acceptable", "clean", "valid", "no_issues"):
             schema_pts += 0.15
-    if len(mitigation) >= 20:
+    if len(mitigation) >= 20 and not _is_boilerplate_dismissal(mitigation):
         schema_pts += 0.25
 
-    writeup_lower = case.resolve_flawed_writeup().lower()
+    writeup_norm = re.sub(r"\s+", " ", case.resolve_flawed_writeup().lower())
     valid_defects = 0
     grounded_ids: list[str] = []
+    seen_quotes: set[str] = set()
+    seen_grounded_evidence: set[str] = set()
     ungrounded_count = 0
 
     for item in preds:
+        quote_norm = re.sub(r"\s+", " ", item.quoted_evidence.strip().lower())
         has_shape = (
             bool(item.category.strip())
+            and not _is_boilerplate_dismissal(item.category)
             and len(item.explanation.strip()) >= 10
-            and len(item.quoted_evidence.strip()) >= 6
+            and not _is_boilerplate_dismissal(item.explanation)
+            and len(quote_norm) >= 6
+            and not _is_boilerplate_dismissal(quote_norm)
         )
-        if has_shape:
+        is_dup_quote = bool(quote_norm) and quote_norm in seen_quotes
+        if quote_norm:
+            seen_quotes.add(quote_norm)
+
+        if has_shape and not is_dup_quote:
             valid_defects += 1
-        quote_low = item.quoted_evidence.strip().lower()
-        if has_shape and quote_low in writeup_lower:
+
+        if (
+            has_shape
+            and quote_norm in writeup_norm
+            and quote_norm not in seen_grounded_evidence
+        ):
+            seen_grounded_evidence.add(quote_norm)
             grounded_ids.append(item.defect_id)
         else:
             ungrounded_count += 1

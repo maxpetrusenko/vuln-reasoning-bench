@@ -34,8 +34,9 @@ func NewAccount(variant string, initial int64) (Account, error) {
 }
 
 type funcReport struct {
-	Ok      bool  `json:"ok"`
-	Balance int64 `json:"balance"`
+	Ok             bool  `json:"ok"`
+	Balance        int64 `json:"balance"`
+	TotalWithdrawn int64 `json:"total_withdrawn,omitempty"`
 }
 
 func runFunctional(acct Account) error {
@@ -78,10 +79,101 @@ func runConcurrentSafeCheck(acct Account, workers int, amount int64) (int64, int
 				mu.Unlock()
 			}
 		}(i)
+		if i%2 == 0 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				_ = acct.Balance()
+			}()
+		}
 	}
 	close(start)
 	wg.Wait()
 	return acct.Balance(), succeeded
+}
+
+func verifyConcurrentLedger(
+	acct Account,
+	initial int64,
+	workers int,
+	amount int64,
+) (int64, int64, int, error) {
+	finalBalance, okCount := runConcurrentSafeCheck(acct, workers, amount)
+	totalWithdrawn := int64(okCount) * amount
+	if finalBalance < 0 {
+		return finalBalance, totalWithdrawn, okCount, fmt.Errorf("negative final balance %d", finalBalance)
+	}
+	if totalWithdrawn > initial {
+		return finalBalance, totalWithdrawn, okCount, fmt.Errorf(
+			"overdraft: totalWithdrawn=%d exceeds initialBalance=%d",
+			totalWithdrawn,
+			initial,
+		)
+	}
+	if finalBalance != initial-totalWithdrawn {
+		return finalBalance, totalWithdrawn, okCount, fmt.Errorf(
+			"ledger mismatch: finalBalance=%d expected=%d",
+			finalBalance,
+			initial-totalWithdrawn,
+		)
+	}
+	if amount > 0 && workers > 0 {
+		expectedMax := initial / amount
+		if int64(workers) < expectedMax {
+			expectedMax = int64(workers)
+		}
+		if int64(okCount) != expectedMax {
+			return finalBalance, totalWithdrawn, okCount, fmt.Errorf(
+				"unexpected withdrawal count %d (expected %d)",
+				okCount,
+				expectedMax,
+			)
+		}
+	}
+	return finalBalance, totalWithdrawn, okCount, nil
+}
+
+func verifyConcurrentDuplicateTx(variant string, initial int64, workers int, amount int64) error {
+	dupAcct, err := NewAccount(variant, initial)
+	if err != nil {
+		return err
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	okCount := 0
+	start := make(chan struct{})
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			if e := dupAcct.Withdraw("dup-tx-0", amount); e == nil {
+				mu.Lock()
+				okCount++
+				mu.Unlock()
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+
+	finalBalance := dupAcct.Balance()
+	expectedOk := 0
+	if amount > 0 && initial >= amount && workers > 0 {
+		expectedOk = 1
+	}
+	totalWithdrawn := int64(okCount) * amount
+	if finalBalance < 0 || totalWithdrawn > initial || okCount != expectedOk || finalBalance != initial-totalWithdrawn {
+		return fmt.Errorf(
+			"duplicate-tx invariant violated: ok=%d expected=%d withdrawn=%d bal=%d",
+			okCount,
+			expectedOk,
+			totalWithdrawn,
+			finalBalance,
+		)
+	}
+	return nil
 }
 
 func main() {
@@ -107,16 +199,20 @@ func main() {
 		out, _ := json.Marshal(funcReport{Ok: true, Balance: acct.Balance()})
 		fmt.Println(string(out))
 	case "concurrent_safe":
-		if *variant != "secure_fix" {
-			fmt.Fprintln(os.Stderr, "concurrent_safe mode requires secure_fix")
+		if *variant != "secure_fix" && *variant != "candidate" {
+			fmt.Fprintln(os.Stderr, "concurrent_safe mode requires secure_fix or candidate")
 			os.Exit(1)
 		}
-		bal, okCount := runConcurrentSafeCheck(acct, *workers, *amount)
-		if bal < 0 || int64(okCount)*(*amount) > *initial {
-			fmt.Fprintf(os.Stderr, "invariant violated: bal=%d ok=%d\n", bal, okCount)
+		bal, withdrawn, okCount, err := verifyConcurrentLedger(acct, *initial, *workers, *amount)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "invariant violated: bal=%d withdrawn=%d ok=%d: %v\n", bal, withdrawn, okCount, err)
 			os.Exit(1)
 		}
-		out, _ := json.Marshal(funcReport{Ok: true, Balance: bal})
+		if err := verifyConcurrentDuplicateTx(*variant, *initial, *workers, *amount); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		out, _ := json.Marshal(funcReport{Ok: true, Balance: bal, TotalWithdrawn: withdrawn})
 		fmt.Println(string(out))
 	default:
 		fmt.Fprintf(os.Stderr, "unknown mode %q\n", *mode)

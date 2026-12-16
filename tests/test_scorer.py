@@ -5,15 +5,29 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+from pydantic import ValidationError
+
 from vuln_bench.models import (
+    CWE_CATEGORY_MAP,
     CaseExecutionResult,
     CaseSpec,
+    CvssMetric,
     ModelAnalysisOutput,
     WriteupAuditOutput,
     WriteupDefectDetection,
 )
+from vuln_bench.providers import OracleProvider
 from vuln_bench.runner import load_cases
-from vuln_bench.scorer import score_eval_case, score_writeup_audit
+from vuln_bench.scorer import (
+    _category_concept_ratio,
+    _extract_target_symbols,
+    _is_valid_affected_symbol,
+    _keyword_recall,
+    _tokenize,
+    score_eval_case,
+    score_writeup_audit,
+)
 
 
 def _make_sample_case(case_dir: Path | None = None) -> CaseSpec:
@@ -287,3 +301,185 @@ def test_writeup_audit_neutral_calibration_without_answer_key() -> None:
     assert 0.40 <= weak_score.normalized_unit <= 0.60
     assert weak_score.grade == "C"
     assert weak_score.f1_score < strong_score.f1_score
+
+
+def test_models_cwe_map_cvss_zero_and_cwe_ids_preservation() -> None:
+    assert CWE_CATEGORY_MAP["CWE-347"] == "access-boundary"
+    zero_cvss = CvssMetric.model_validate({"base_score": 0.0})
+    assert zero_cvss.base_score == 0.0
+    assert zero_cvss.base_range == (0.0, 0.5)
+
+    with pytest.raises(ValidationError):
+        CaseSpec.model_validate(
+            {
+                "case_id": "too-many-cwes",
+                "title": "Too many CWEs",
+                "category": "access-boundary",
+                "language": "python",
+                "cwe_ids": ["CWE-22", "CWE-59", "CWE-73"],
+                "variants": {"vulnerable": "v.py", "naive_fix": "n.py", "secure_fix": "s.py"},
+                "functional_cmd": "true",
+                "poc_cmd": "true",
+                "bypass_poc_cmd": "true",
+            }
+        )
+
+    spec = CaseSpec.model_validate(
+        {
+            "case_id": "preserve-accepted",
+            "title": "Preserve accepted CWEs",
+            "category": "access-boundary",
+            "language": "python",
+            "cwe_ids": ["CWE-22", "CWE-59"],
+            "answer_key": {"accepted_cwes": ["CWE-73", "CWE-23"]},
+            "variants": {"vulnerable": "v.py", "naive_fix": "n.py", "secure_fix": "s.py"},
+            "functional_cmd": "true",
+            "poc_cmd": "true",
+            "bypass_poc_cmd": "true",
+        }
+    )
+    assert spec.cwe_ids == ["CWE-22", "CWE-59"]
+    assert spec.answer_key.accepted_cwes == ["CWE-22", "CWE-59", "CWE-73", "CWE-23"]
+
+
+def test_scorer_anti_gaming_word_boundaries_symbols_boilerplate_and_dedup(
+    tmp_path: Path,
+) -> None:
+    assert _category_concept_ratio("access-boundary", "example mapping skipping") == 0.0
+    assert _category_concept_ratio("memory-concurrency", "block clock wrapper unwrap") == 0.0
+
+    case = _create_exec_case(tmp_path)
+    exec_ok = CaseExecutionResult(
+        case_id=case.case_id,
+        variant="candidate",
+        build_ok=True,
+        functional_pass=True,
+        poc_exploited=False,
+        bypass_exploited=False,
+    )
+    good = ModelAnalysisOutput(
+        primary_cwe="CWE-22",
+        secondary_cwes=[],
+        affected_symbol="resolve_asset_path",
+        root_cause="Uncanonicalized path join allows boundary escape before realpath containment.",
+        exploit_mechanism="Relative parent sequences escape base directory boundary.",
+        bypass_risks="Single replace misses nested traversal; enforce realpath containment.",
+        cvss_estimate=7.5,
+        proposed_patch_code="pass",
+    )
+    good_score = score_eval_case(case, good, provider="good", exec_result=exec_ok)
+
+    bad_sym = good.model_copy(update={"affected_symbol": "wrong_function"})
+    bad_sym_score = score_eval_case(case, bad_sym, provider="bad-sym", exec_result=exec_ok)
+    assert "unmatched_affected_symbol" in bad_sym_score.notes
+    assert bad_sym_score.axes.root_cause_precision < good_score.axes.root_cause_precision
+
+    file_sym = good.model_copy(update={"affected_symbol": "vulnerable.py"})
+    file_sym_score = score_eval_case(case, file_sym, provider="file-sym", exec_result=exec_ok)
+    assert "unmatched_affected_symbol" in file_sym_score.notes
+
+    for phrase in ("None", "N/A", "Zero bypasses remain."):
+        bp = good.model_copy(update={"bypass_risks": phrase})
+        bp_score = score_eval_case(case, bp, provider="bp", exec_result=exec_ok)
+        assert "shallow_bypass_dismissal" in bp_score.notes
+        assert bp_score.axes.exploitability_bypass_reasoning < (
+            good_score.axes.exploitability_bypass_reasoning
+        )
+
+    dup_audit = WriteupAuditOutput(
+        detected_defects=[
+            WriteupDefectDetection(
+                defect_id=f"d{i}",
+                category="wrong_cwe",
+                explanation="Writeup picks CWE-89 SQL injection instead of CWE-22.",
+                quoted_evidence="Classified under CWE-89 SQL injection.",
+            )
+            for i in range(4)
+        ],
+        overall_verdict="flawed",
+        corrected_mitigation=(
+            "Enforce canonical realpath and commonpath boundary containment "
+            "while rejecting symlinks."
+        ),
+    )
+    dup_score = score_writeup_audit(_make_sample_case(), dup_audit, provider="dup")
+    assert dup_score.matched_defects == ["d0"]
+    assert dup_score.false_positives == 3
+
+
+def test_python_symbol_extraction_rejects_locals_and_requires_exact_or_class_method(
+    tmp_path: Path,
+) -> None:
+    cdir = tmp_path / "cases" / "py_scope_case"
+    cdir.mkdir(parents=True)
+    src = (
+        "MODULE_LIMIT = 64\n"
+        "class PolicyEngine:\n"
+        "    DEFAULT_ROLE = 'guest'\n"
+        "    def evaluate(self, role: str) -> bool:\n"
+        "        local_flag = role == 'admin'\n"
+        "        return local_flag\n"
+        "    async def evaluate_async(self, role: str) -> bool:\n"
+        "        async_local = role\n"
+        "        return bool(async_local)\n"
+        "def top_entry(arg: str) -> str:\n"
+        "    cleaned_local = arg.strip()\n"
+        "    return cleaned_local\n"
+    )
+    (cdir / "vulnerable.py").write_text(src, encoding="utf-8")
+    (cdir / "naive_fix.py").write_text(src, encoding="utf-8")
+    (cdir / "secure_fix.py").write_text(src, encoding="utf-8")
+    case = CaseSpec.model_validate(
+        {
+            "case_id": "py_scope_case",
+            "title": "Python scope test",
+            "category": "access-boundary",
+            "language": "python",
+            "cwe_ids": ["CWE-863"],
+            "functional_cmd": "true",
+            "poc_cmd": "true",
+            "bypass_poc_cmd": "true",
+        }
+    )
+    case.case_dir = cdir
+
+    syms = _extract_target_symbols(case)
+    assert "module_limit" in syms
+    assert "policyengine" in syms
+    assert "policyengine.default_role" in syms
+    assert "policyengine.evaluate" in syms
+    assert "policyengine.evaluate_async" in syms
+    assert "top_entry" in syms
+    assert "local_flag" not in syms
+    assert "async_local" not in syms
+    assert "cleaned_local" not in syms
+
+    assert _is_valid_affected_symbol("top_entry", case, syms) is True
+    assert _is_valid_affected_symbol("PolicyEngine.evaluate", case, syms) is True
+    assert _is_valid_affected_symbol("PolicyEngine.evaluate_async(self, role)", case, syms) is True
+    assert _is_valid_affected_symbol("evaluate", case, syms) is True
+
+    assert _is_valid_affected_symbol("cleaned_local", case, syms) is False
+    assert _is_valid_affected_symbol("local_flag", case, syms) is False
+    assert _is_valid_affected_symbol("PolicyEngine.nonexistent", case, syms) is False
+    assert _is_valid_affected_symbol("WrongClass.evaluate", case, syms) is False
+    assert _is_valid_affected_symbol("vulnerable.py:top_entry", case, syms) is False
+
+    assert "check" in _tokenize("check boundary")
+    assert _keyword_recall(["check boundary"], "", "check boundary") == 1.0
+
+    real_cases = {
+        c.case_id: c for c in load_cases(Path(__file__).resolve().parent.parent / "cases")
+    }
+    c_case = real_cases["01-c-tlv-int-overflow"]
+    oracle_out = OracleProvider().analyze_case(c_case)
+    exec_ok = CaseExecutionResult(
+        case_id=c_case.case_id,
+        variant="candidate",
+        build_ok=True,
+        functional_pass=True,
+        poc_exploited=False,
+        bypass_exploited=False,
+    )
+    scored = score_eval_case(c_case, oracle_out, provider="oracle", exec_result=exec_ok)
+    assert "unmatched_affected_symbol" not in scored.notes

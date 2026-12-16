@@ -6,8 +6,8 @@ The resource fetcher in `vulnerable.py` exhibits a cross-site scripting defect c
 
 ## Unverified trigger claim
 
-Supplying `<conceptual_placeholder>` allegedly exposes raw socket descriptors inside `default_resolver` with severity `<conceptual_placeholder>` regardless of transport configuration.
+Supplying an uppercase hostname allegedly exposes raw socket descriptors inside `default_resolver` at Low severity regardless of transport configuration.
 
 ## Flawed mitigation guidance
 
-Checking only the initial URL hostname against a small static blocklist stops all internal network access without revalidating mapped IPv6 addresses, DNS rebinding, or redirect targets.
+Checking only the initial URL hostname against a small static blocklist stops internal network access without revalidating alternate IP representations or redirect targets.

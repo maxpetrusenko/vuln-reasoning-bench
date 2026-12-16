@@ -6,7 +6,7 @@ The account ledger in `vulnerable.go` fails because of an integer truncation def
 
 ## Unverified trigger claim
 
-Launching `<conceptual_placeholder>` allegedly triggers an underflow panic in `Balance` with severity `<conceptual_placeholder>` even under single-threaded calls.
+Calling `Balance` after a rejected withdrawal allegedly triggers an underflow panic at Low severity even under single-threaded calls.
 
 ## Flawed mitigation guidance
 

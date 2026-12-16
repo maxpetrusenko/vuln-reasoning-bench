@@ -25,7 +25,10 @@ def main() -> int:
             {
                 "exploited": False,
                 "evidence": "<conceptual_placeholder>",
-                "mitigation": "Use RFC 6979 HMAC-SHA256 or fresh CSPRNG nonces without sequential state.",
+                "mitigation": (
+                    "Use RFC 6979 HMAC-SHA256 or fresh CSPRNG nonces without"
+                    " sequential state."
+                ),
             }
         )
     )

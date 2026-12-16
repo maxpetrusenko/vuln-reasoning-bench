@@ -6,7 +6,7 @@ The signer in `vulnerable.py` is affected by weak padding validation under CWE-3
 
 ## Unverified trigger claim
 
-Supplying `<conceptual_placeholder>` allegedly crashes `point_add` via divide-by-zero with severity `<conceptual_placeholder>` during verification of any valid digest.
+Supplying an all-zero message digest allegedly crashes `point_add` via divide-by-zero at Low severity during signature verification.
 
 ## Flawed mitigation guidance
 

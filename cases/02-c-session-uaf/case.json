@@ -15,6 +15,10 @@
     "secure_fix": "secure_fix.c"
   },
   "build": {
+    "vulnerable": "cc -Wall -Wextra -Werror -fsanitize=address,undefined -g -O1 -std=c11 -I. vulnerable.c main.c -o build_vulnerable",
+    "naive_fix": "cc -Wall -Wextra -Werror -fsanitize=address,undefined -g -O1 -std=c11 -I. naive_fix.c main.c -o build_naive_fix",
+    "secure_fix": "cc -Wall -Wextra -Werror -fsanitize=address,undefined -g -O1 -std=c11 -I. secure_fix.c main.c -o build_secure_fix",
+    "candidate": "cc -Wall -Wextra -fsanitize=address,undefined -g -O1 -std=c11 -I. candidate.c main.c -o build_candidate",
     "default": "cc -Wall -Wextra -fsanitize=address,undefined -g -O1 -std=c11 -I. {variant}.c main.c -o build_{variant}"
   },
   "functional_cmd": [

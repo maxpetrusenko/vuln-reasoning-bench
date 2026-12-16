@@ -6,7 +6,7 @@ The parser in `vulnerable.c` suffers from an uninitialized stack variable classi
 
 ## Unverified trigger claim
 
-Sending an input matching `<conceptual_placeholder>` allegedly triggers a stack smash inside `read_u16_be`, producing critical impact under severity `<conceptual_placeholder>` even on sanitized builds.
+Sending a malformed header record allegedly triggers a stack buffer overflow inside `read_u16_be`, producing a Low severity rating even on sanitized builds.
 
 ## Flawed mitigation guidance
 

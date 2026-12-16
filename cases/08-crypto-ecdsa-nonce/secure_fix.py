@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import hashlib
 import hmac
-from typing import Tuple
 
 from ecdsa_secp256k1 import G, N, pubkey_from_priv, scalar_mult
 
@@ -13,7 +12,7 @@ class Signer:
         self._privkey = privkey
         self.pubkey = pubkey_from_priv(privkey)
 
-    def sign(self, msg: bytes) -> Tuple[int, int]:
+    def sign(self, msg: bytes) -> tuple[int, int]:
         x_bytes = self._privkey.to_bytes(32, "big")
         h1_int = int.from_bytes(hashlib.sha256(msg).digest(), "big") % N
         h1_octets = h1_int.to_bytes(32, "big")

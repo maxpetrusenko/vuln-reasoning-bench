@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -237,3 +238,233 @@ def test_cli_providers_strip_keys_and_parse_structured_output(
         assert "re.fullmatch" not in prompt
         assert "CWE-88" not in prompt
         assert "def is_safe" in prompt
+
+
+def test_cli_eval_and_audit_record_failures_write_out_and_report_grade(
+    tmp_path: Path, monkeypatch
+) -> None:
+    cases_dir = _seed_cli_fixture(tmp_path)
+    out_eval = tmp_path / "out" / "fail_eval.json"
+    out_audit = tmp_path / "out" / "fail_audit.json"
+
+    def fail_run(cmd, **kwargs):
+        if len(cmd) >= 2 and cmd[1] == "--version":
+            return SimpleNamespace(returncode=0, stdout="2.1.337 (Claude Code)\n", stderr="")
+        raise subprocess.TimeoutExpired(cmd=cmd, timeout=5, stderr="timeout stderr tail")
+
+    monkeypatch.setattr("subprocess.run", fail_run)
+
+    rc_eval = main(
+        [
+            "eval",
+            "--provider",
+            "claude-cli",
+            "--provider-timeout",
+            "5",
+            "--timeout",
+            "5",
+            "--cases",
+            str(cases_dir),
+            "--out",
+            str(out_eval),
+        ]
+    )
+    assert rc_eval == 1
+    assert out_eval.is_file()
+    eval_rep = BenchmarkRunReport.model_validate_json(out_eval.read_text(encoding="utf-8"))
+    assert eval_rep.all_passed is False
+    assert eval_rep.mean_score is None
+    assert eval_rep.cli_version == "2.1.337 (Claude Code)"
+    assert len(eval_rep.failed_cases) == 1
+    assert len(eval_rep.prompt_hashes) == 1
+
+    rc_audit = main(
+        [
+            "audit-writeups",
+            "--provider",
+            "claude-cli",
+            "--provider-timeout",
+            "5",
+            "--timeout",
+            "5",
+            "--cases",
+            str(cases_dir),
+            "--out",
+            str(out_audit),
+        ]
+    )
+    assert rc_audit == 1
+    assert out_audit.is_file()
+    audit_rep = BenchmarkRunReport.model_validate_json(out_audit.read_text(encoding="utf-8"))
+    assert audit_rep.all_passed is False
+    assert audit_rep.mean_score is None
+    assert len(audit_rep.failed_cases) == 1
+
+    grade_c_report = BenchmarkRunReport(
+        run_type="eval",
+        provider="test-c",
+        timestamp_utc="2026-12-16T00:00:00+00:00",
+        case_count=1,
+        mean_score=44.5,
+        mean_unit_score=0.445,
+        mean_grade=None,
+        all_passed=True,
+    )
+    rep_json = tmp_path / "grade_c.json"
+    rep_md = tmp_path / "grade_c.md"
+    rep_json.write_text(grade_c_report.model_dump_json(), encoding="utf-8")
+    assert main(["report", "--input", str(rep_json), "--out", str(rep_md)]) == 0
+    md_text = rep_md.read_text(encoding="utf-8")
+    assert "| 44.50 | 0.4450 | C | DONE |" in md_text
+
+    err_report = BenchmarkRunReport(
+        run_type="eval",
+        provider="test-err",
+        timestamp_utc="2026-12-16T00:00:00+00:00",
+        case_count=1,
+        mean_score=None,
+        mean_unit_score=None,
+        mean_grade=None,
+        all_passed=False,
+    )
+    err_json = tmp_path / "err_rep.json"
+    err_md = tmp_path / "err_rep.md"
+    err_json.write_text(err_report.model_dump_json(), encoding="utf-8")
+    assert main(["report", "--input", str(err_json), "--out", str(err_md)]) == 0
+    assert "| eval | test-err | 1 | n/a | n/a | n/a | ERROR |" in err_md.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_cli_eval_and_audit_preserve_stderr_tail_and_catch_arbitrary_exceptions(
+    tmp_path: Path, monkeypatch
+) -> None:
+    cases_dir = _seed_cli_fixture(tmp_path)
+    out_eval = tmp_path / "out" / "tail_eval.json"
+    out_audit = tmp_path / "out" / "tail_audit.json"
+
+    long_stderr = ("NOISE_" * 150) + "ERR_MARKER_580_" + ("Z" * 560) + "_END_600"
+
+    def fail_long_stderr(cmd, **kwargs):
+        if len(cmd) >= 2 and cmd[1] == "--version":
+            return SimpleNamespace(returncode=0, stdout="codex-cli 0.145.0\n", stderr="")
+        return SimpleNamespace(returncode=1, stdout="", stderr=long_stderr)
+
+    monkeypatch.setattr("subprocess.run", fail_long_stderr)
+
+    assert (
+        main(
+            [
+                "eval",
+                "--provider",
+                "codex-cli",
+                "--cases",
+                str(cases_dir),
+                "--out",
+                str(out_eval),
+            ]
+        )
+        == 1
+    )
+    eval_rep = BenchmarkRunReport.model_validate_json(out_eval.read_text(encoding="utf-8"))
+    err_eval = eval_rep.failed_cases[0]["error"]
+    assert "ERR_MARKER_580_" in err_eval
+    assert "_END_600" in err_eval
+
+    assert (
+        main(
+            [
+                "audit-writeups",
+                "--provider",
+                "codex-cli",
+                "--cases",
+                str(cases_dir),
+                "--out",
+                str(out_audit),
+            ]
+        )
+        == 1
+    )
+    audit_rep = BenchmarkRunReport.model_validate_json(out_audit.read_text(encoding="utf-8"))
+    err_audit = audit_rep.failed_cases[0]["error"]
+    assert "ERR_MARKER_580_" in err_audit
+    assert "_END_600" in err_audit
+
+    # Add a second case and verify non-RuntimeError Exception (e.g. KeyError) is caught per case.
+    cdir2 = cases_dir / "case02_ok"
+    cdir2.mkdir()
+    src_dir1 = cases_dir / "case01_cmd"
+    files = ("vulnerable.py", "naive_fix.py", "secure_fix.py", "flawed_writeup.md", "harness.py")
+    for fname in files:
+        (cdir2 / fname).write_text((src_dir1 / fname).read_text(encoding="utf-8"), encoding="utf-8")
+    c2_json = json.loads((src_dir1 / "case.json").read_text(encoding="utf-8"))
+    c2_json["case_id"] = "case02_ok"
+    (cdir2 / "case.json").write_text(json.dumps(c2_json), encoding="utf-8")
+
+    class FlakyKeyErrorProvider:
+        name = "flaky"
+
+        def analyze_case(self, case, raw_dir=None):
+            if case.case_id == "case01_cmd":
+                raise KeyError("unexpected_missing_field")
+            return ModelAnalysisOutput(
+                primary_cwe="CWE-88",
+                secondary_cwes=[],
+                affected_symbol="is_safe",
+                root_cause="Missing allowlist validation and delimiter isolation.",
+                exploit_mechanism="Leading hyphen triggers flag parsing.",
+                bypass_risks="Semicolon filter misses argument injection and subshell flags.",
+                cvss_estimate=7.8,
+                proposed_patch_code=case.read_variant_source("secure_fix"),
+            )
+
+        def audit_writeup(self, case, raw_dir=None):
+            if case.case_id == "case01_cmd":
+                raise KeyError("unexpected_audit_key")
+            from vuln_bench.providers import MockProvider
+
+            return MockProvider().audit_writeup(case, raw_dir=raw_dir)
+
+    monkeypatch.setattr("vuln_bench.cli.get_provider", lambda *a, **kw: FlakyKeyErrorProvider())
+    partial_eval = tmp_path / "out" / "partial_eval.json"
+    partial_audit = tmp_path / "out" / "partial_audit.json"
+
+    assert (
+        main(
+            [
+                "eval",
+                "--provider",
+                "mock",
+                "--cases",
+                str(cases_dir),
+                "--out",
+                str(partial_eval),
+            ]
+        )
+        == 1
+    )
+    p_eval_rep = BenchmarkRunReport.model_validate_json(partial_eval.read_text(encoding="utf-8"))
+    assert p_eval_rep.case_count == 2
+    assert len(p_eval_rep.failed_cases) == 1
+    assert p_eval_rep.failed_cases[0]["case_id"] == "case01_cmd"
+    assert len(p_eval_rep.case_scores) == 1
+    assert p_eval_rep.case_scores[0].case_id == "case02_ok"
+
+    assert (
+        main(
+            [
+                "audit-writeups",
+                "--provider",
+                "mock",
+                "--cases",
+                str(cases_dir),
+                "--out",
+                str(partial_audit),
+            ]
+        )
+        == 1
+    )
+    p_audit_rep = BenchmarkRunReport.model_validate_json(partial_audit.read_text(encoding="utf-8"))
+    assert p_audit_rep.case_count == 2
+    assert len(p_audit_rep.failed_cases) == 1
+    assert len(p_audit_rep.writeup_scores) == 1

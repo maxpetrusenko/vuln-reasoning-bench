@@ -26,7 +26,10 @@ def main() -> int:
             {
                 "exploited": False,
                 "evidence": "<conceptual_placeholder>",
-                "mitigation": "Check size_t bounds before multiplication and compare against available payload length.",
+                "mitigation": (
+                    "Check size_t bounds before multiplication and compare against available"
+                    " payload length."
+                ),
             }
         )
     )

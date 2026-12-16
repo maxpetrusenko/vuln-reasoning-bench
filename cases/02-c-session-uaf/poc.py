@@ -25,7 +25,10 @@ def main() -> int:
             {
                 "exploited": False,
                 "evidence": "<conceptual_placeholder>",
-                "mitigation": "Defer deallocation until refcount reaches zero and check active generation state.",
+                "mitigation": (
+                    "Defer deallocation until refcount reaches zero and check active"
+                    " generation state."
+                ),
             }
         )
     )
