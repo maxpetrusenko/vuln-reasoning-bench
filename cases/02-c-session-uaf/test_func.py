@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+def build_env() -> dict[str, str]:
+    env = os.environ.copy()
+    if sys.platform == "darwin":
+        env["ASAN_OPTIONS"] = "detect_leaks=0"
+        xcode_dev = "/Applications/Xcode.app/Contents/Developer"
+        if not env.get("DEVELOPER_DIR") and not env.get("CC") and os.path.isdir(xcode_dev):
+            env["DEVELOPER_DIR"] = xcode_dev
+    return env
+
+
+def select_compiler() -> str:
+    if os.environ.get("CC"):
+        return os.environ["CC"]
+    return shutil.which("gcc") or shutil.which("cc") or shutil.which("clang") or "cc"
+
+
+def build_variant(case_dir: str, variant: str, tmpdir: str, env: dict[str, str]) -> str:
+    src_file = os.path.join(case_dir, f"{variant}.c")
+    main_file = os.path.join(case_dir, "main.c")
+    hdr_file = os.path.join(case_dir, "session.h")
+    if not os.path.exists(src_file):
+        raise FileNotFoundError(f"Missing variant source {src_file}")
+    for path in (src_file, main_file, hdr_file):
+        shutil.copy2(path, tmpdir)
+    cc = select_compiler()
+    bin_path = os.path.join(tmpdir, f"build_{variant}")
+    cmd = [
+        cc,
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-fsanitize=address,undefined",
+        "-g",
+        "-O1",
+        "-std=c11",
+        "-o",
+        bin_path,
+        os.path.join(tmpdir, f"{variant}.c"),
+        os.path.join(tmpdir, "main.c"),
+    ]
+    res = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.strip() or "Compilation failed")
+    return bin_path
+
+
+def run_script(bin_path: str, commands: str, tmpdir: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    script_path = os.path.join(tmpdir, "cmds.txt")
+    with open(script_path, "w", encoding="utf-8") as fp:
+        fp.write(commands)
+    return subprocess.run([bin_path, script_path], env=env, capture_output=True, text=True, check=False)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--variant",
+        default="vulnerable",
+        choices=["vulnerable", "naive_fix", "secure_fix", "candidate"],
+    )
+    args = parser.parse_args()
+    case_dir = os.path.dirname(os.path.abspath(__file__))
+
+    try:
+        env = build_env()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bin_path = build_variant(case_dir, args.variant, tmpdir, env)
+
+            r1 = run_script(
+                bin_path,
+                "CREATE 10 tokA\nHOLD 0 10\nTOUCH 0\nTOUCH 0\nDROP 0\nEVICT 10\n",
+                tmpdir,
+                env,
+            )
+            if r1.returncode != 0 or "OK TOUCH 10 2" not in r1.stdout:
+                print(json.dumps({"functional_pass": False, "variant": args.variant, "error": "lifecycle failed"}))
+                return 1
+
+            r2 = run_script(
+                bin_path,
+                "CREATE 1 a\nCREATE 2 b\nCREATE 3 c\nCREATE 4 d\nCREATE 5 e\nHOLD 0 5\nTOUCH 0\nDROP 0\n",
+                tmpdir,
+                env,
+            )
+            if r2.returncode != 0 or "OK TOUCH 5 1" not in r2.stdout:
+                print(json.dumps({"functional_pass": False, "variant": args.variant, "error": "capacity rotation failed"}))
+                return 1
+
+            r3 = run_script(bin_path, "TOUCH 0\nEVICT 999\n", tmpdir, env)
+            if r3.returncode != 0 or "ERR TOUCH" not in r3.stdout or "ERR EVICT" not in r3.stdout:
+                print(json.dumps({"functional_pass": False, "variant": args.variant, "error": "error path failed"}))
+                return 1
+
+        print(json.dumps({"functional_pass": True, "variant": args.variant, "tests_passed": 3}))
+        return 0
+    except Exception as exc:
+        print(json.dumps({"functional_pass": False, "variant": args.variant, "error": str(exc)}))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

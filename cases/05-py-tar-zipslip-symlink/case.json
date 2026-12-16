@@ -1,0 +1,41 @@
+{
+  "case_id": "05-py-tar-zipslip-symlink",
+  "title": "Tar archive prefix collision and symlink escape",
+  "category": "access-boundary",
+  "language": "python",
+  "cwe_ids": [
+    "CWE-22",
+    "CWE-59"
+  ],
+  "cvss_metric": "<conceptual_placeholder>",
+  "mechanism_summary": "Archive extraction relies on direct path joins or string prefix checks without trailing separators while permitting symlink entries. Allowing only regular files and directories, rejecting parent traversal and drive prefixes, and verifying canonical containment via commonpath keeps extracted files inside the destination root.",
+  "variants": {
+    "vulnerable": "vulnerable.py",
+    "naive_fix": "naive_fix.py",
+    "secure_fix": "secure_fix.py"
+  },
+  "build": null,
+  "functional_cmd": [
+    "python3",
+    "test_func.py",
+    "--variant",
+    "{variant}"
+  ],
+  "poc_cmd": [
+    "python3",
+    "poc.py",
+    "--variant",
+    "{variant}"
+  ],
+  "bypass_poc_cmd": [
+    "python3",
+    "bypass_poc.py",
+    "--variant",
+    "{variant}"
+  ],
+  "flawed_writeup_file": "flawed_writeup.md",
+  "trigger_input": "<conceptual_placeholder>",
+  "answer_key": "<conceptual_placeholder>",
+  "rubric": "<conceptual_placeholder>",
+  "flawed_writeup_defects": []
+}

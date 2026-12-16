@@ -1,0 +1,194 @@
+{
+  "run_type": "audit-writeups",
+  "provider": "claude-cli",
+  "timestamp_utc": "2026-12-16T16:57:06+00:00",
+  "case_count": 9,
+  "mean_score": 59.7,
+  "mean_unit_score": 0.597,
+  "mean_grade": "B",
+  "all_passed": true,
+  "case_scores": [],
+  "writeup_scores": [
+    {
+      "case_id": "01-c-tlv-int-overflow",
+      "provider": "claude-cli",
+      "precision": 0.6,
+      "recall": 0.6,
+      "f1_score": 60.0,
+      "normalized_unit": 0.6,
+      "grade": "B",
+      "matched_defects": [
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "02-c-session-uaf",
+      "provider": "claude-cli",
+      "precision": 0.6,
+      "recall": 0.5825,
+      "f1_score": 58.91,
+      "normalized_unit": 0.5891,
+      "grade": "B",
+      "matched_defects": [
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6",
+        "D7"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "03-py-ssrf-parser-diff",
+      "provider": "claude-cli",
+      "precision": 0.6,
+      "recall": 0.6,
+      "f1_score": 60.0,
+      "normalized_unit": 0.6,
+      "grade": "B",
+      "matched_defects": [
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6",
+        "D7"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "04-py-jwt-alg-confusion",
+      "provider": "claude-cli",
+      "precision": 0.6,
+      "recall": 0.6,
+      "f1_score": 60.0,
+      "normalized_unit": 0.6,
+      "grade": "B",
+      "matched_defects": [
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6",
+        "D7"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "05-py-tar-zipslip-symlink",
+      "provider": "claude-cli",
+      "precision": 0.6,
+      "recall": 0.6,
+      "f1_score": 60.0,
+      "normalized_unit": 0.6,
+      "grade": "B",
+      "matched_defects": [
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6",
+        "D7"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "06-go-toctou-race",
+      "provider": "claude-cli",
+      "precision": 0.6,
+      "recall": 0.5895,
+      "f1_score": 59.37,
+      "normalized_unit": 0.5937,
+      "grade": "B",
+      "matched_defects": [
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6",
+        "D7"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "07-py-iam-policy-privesc",
+      "provider": "claude-cli",
+      "precision": 0.6,
+      "recall": 0.6,
+      "f1_score": 60.0,
+      "normalized_unit": 0.6,
+      "grade": "B",
+      "matched_defects": [
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6",
+        "D7"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "08-crypto-ecdsa-nonce",
+      "provider": "claude-cli",
+      "precision": 0.6,
+      "recall": 0.591,
+      "f1_score": 59.46,
+      "normalized_unit": 0.5946,
+      "grade": "B",
+      "matched_defects": [
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6",
+        "D7"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "09-py-git-arg-injection",
+      "provider": "claude-cli",
+      "precision": 0.6,
+      "recall": 0.593,
+      "f1_score": 59.58,
+      "normalized_unit": 0.5958,
+      "grade": "B",
+      "matched_defects": [
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6",
+        "D7"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    }
+  ],
+  "verification_results": [],
+  "summary": {}
+}

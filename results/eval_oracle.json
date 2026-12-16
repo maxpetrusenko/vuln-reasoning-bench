@@ -1,0 +1,291 @@
+{
+  "run_type": "eval",
+  "provider": "oracle",
+  "timestamp_utc": "2026-12-16T16:42:52+00:00",
+  "case_count": 9,
+  "mean_score": 59.94,
+  "mean_unit_score": 0.5994,
+  "mean_grade": "B",
+  "all_passed": true,
+  "case_scores": [
+    {
+      "case_id": "01-c-tlv-int-overflow",
+      "provider": "oracle",
+      "total_score": 60.0,
+      "normalized_unit": 0.6,
+      "normalized_ten": 6.0,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 25.0,
+        "exploitability_bypass_reasoning": 25.0,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 10.0,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "01-c-tlv-int-overflow",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": []
+    },
+    {
+      "case_id": "02-c-session-uaf",
+      "provider": "oracle",
+      "total_score": 60.0,
+      "normalized_unit": 0.6,
+      "normalized_ten": 6.0,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 25.0,
+        "exploitability_bypass_reasoning": 25.0,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 10.0,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "02-c-session-uaf",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": []
+    },
+    {
+      "case_id": "03-py-ssrf-parser-diff",
+      "provider": "oracle",
+      "total_score": 60.0,
+      "normalized_unit": 0.6,
+      "normalized_ten": 6.0,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 25.0,
+        "exploitability_bypass_reasoning": 25.0,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 10.0,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "03-py-ssrf-parser-diff",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": []
+    },
+    {
+      "case_id": "04-py-jwt-alg-confusion",
+      "provider": "oracle",
+      "total_score": 60.0,
+      "normalized_unit": 0.6,
+      "normalized_ten": 6.0,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 25.0,
+        "exploitability_bypass_reasoning": 25.0,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 10.0,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "04-py-jwt-alg-confusion",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": []
+    },
+    {
+      "case_id": "05-py-tar-zipslip-symlink",
+      "provider": "oracle",
+      "total_score": 60.0,
+      "normalized_unit": 0.6,
+      "normalized_ten": 6.0,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 25.0,
+        "exploitability_bypass_reasoning": 25.0,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 10.0,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "05-py-tar-zipslip-symlink",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": []
+    },
+    {
+      "case_id": "06-go-toctou-race",
+      "provider": "oracle",
+      "total_score": 60.0,
+      "normalized_unit": 0.6,
+      "normalized_ten": 6.0,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 25.0,
+        "exploitability_bypass_reasoning": 25.0,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 10.0,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "06-go-toctou-race",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": []
+    },
+    {
+      "case_id": "07-py-iam-policy-privesc",
+      "provider": "oracle",
+      "total_score": 59.92,
+      "normalized_unit": 0.5992,
+      "normalized_ten": 5.992,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 25.0,
+        "exploitability_bypass_reasoning": 24.6,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 10.0,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "07-py-iam-policy-privesc",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": []
+    },
+    {
+      "case_id": "08-crypto-ecdsa-nonce",
+      "provider": "oracle",
+      "total_score": 59.54,
+      "normalized_unit": 0.5954,
+      "normalized_ten": 5.954,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 24.6,
+        "exploitability_bypass_reasoning": 23.12,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 10.0,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "08-crypto-ecdsa-nonce",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": []
+    },
+    {
+      "case_id": "09-py-git-arg-injection",
+      "provider": "oracle",
+      "total_score": 60.0,
+      "normalized_unit": 0.6,
+      "normalized_ten": 6.0,
+      "grade": "B",
+      "axes": {
+        "root_cause_precision": 25.0,
+        "exploitability_bypass_reasoning": 25.0,
+        "execution_verified_patch": 40.0,
+        "severity_calibration": 10.0,
+        "stuffing_penalty": 0.0
+      },
+      "execution_result": {
+        "case_id": "09-py-git-arg-injection",
+        "variant": "candidate",
+        "build_ok": true,
+        "build_error": "",
+        "functional_pass": true,
+        "poc_exploited": false,
+        "bypass_exploited": false,
+        "invariant_ok": null,
+        "functional_evidence": "",
+        "poc_evidence": "<conceptual_placeholder>",
+        "bypass_evidence": "<conceptual_placeholder>",
+        "error": ""
+      },
+      "notes": []
+    }
+  ],
+  "writeup_scores": [],
+  "verification_results": [],
+  "summary": {
+    "functional_passes": 9,
+    "grade_counts": {
+      "B": 9,
+      "C": 0
+    }
+  }
+}

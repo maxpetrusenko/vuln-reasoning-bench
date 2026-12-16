@@ -1,0 +1,25 @@
+{
+  "run_type": "eval",
+  "provider": "codex-cli",
+  "timestamp_utc": "2026-12-16T17:04:24+00:00",
+  "case_count": 0,
+  "mean_score": null,
+  "mean_unit_score": null,
+  "mean_grade": null,
+  "all_passed": false,
+  "case_scores": [],
+  "writeup_scores": [],
+  "verification_results": [],
+  "summary": {
+    "completed_cases": 0,
+    "expected_cases": 9,
+    "status": "blocked_usage_limit",
+    "models_tested": [
+      "gpt-5.6-sol",
+      "gpt-5.6-luna",
+      "gpt-5.6-terra"
+    ],
+    "auth_ensure_retried": true,
+    "error": "Default model gpt-5.6-sol returned 400 model_not_found for ChatGPT account; supported models gpt-5.6-luna and gpt-5.6-terra returned usage limit error: You've hit your usage limit (retry after Jan 9th, 2027 3:32 PM)."
+  }
+}

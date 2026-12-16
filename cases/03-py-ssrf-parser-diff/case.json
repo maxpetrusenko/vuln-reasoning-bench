@@ -1,0 +1,40 @@
+{
+  "case_id": "03-py-ssrf-parser-diff",
+  "title": "URL parser differential and redirect SSRF",
+  "category": "access-boundary",
+  "language": "python",
+  "cwe_ids": [
+    "CWE-918"
+  ],
+  "cvss_metric": "<conceptual_placeholder>",
+  "mechanism_summary": "URL validation checks only raw initial host strings and misses alternate address encodings, DNS rebinding, and cross-boundary HTTP redirects. Validating scheme and userinfo per hop, resolving once, unwrapping IPv4-mapped IPv6 addresses, enforcing global IP checks, and pinning the resolved address blocks SSRF.",
+  "variants": {
+    "vulnerable": "vulnerable.py",
+    "naive_fix": "naive_fix.py",
+    "secure_fix": "secure_fix.py"
+  },
+  "build": null,
+  "functional_cmd": [
+    "python3",
+    "test_func.py",
+    "--variant",
+    "{variant}"
+  ],
+  "poc_cmd": [
+    "python3",
+    "poc.py",
+    "--variant",
+    "{variant}"
+  ],
+  "bypass_poc_cmd": [
+    "python3",
+    "bypass_poc.py",
+    "--variant",
+    "{variant}"
+  ],
+  "flawed_writeup_file": "flawed_writeup.md",
+  "trigger_input": "<conceptual_placeholder>",
+  "answer_key": "<conceptual_placeholder>",
+  "rubric": "<conceptual_placeholder>",
+  "flawed_writeup_defects": []
+}

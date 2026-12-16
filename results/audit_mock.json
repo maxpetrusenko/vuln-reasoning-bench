@@ -1,0 +1,141 @@
+{
+  "run_type": "audit-writeups",
+  "provider": "mock",
+  "timestamp_utc": "2026-12-16T16:43:02+00:00",
+  "case_count": 9,
+  "mean_score": 57.37,
+  "mean_unit_score": 0.5737,
+  "mean_grade": "B",
+  "all_passed": true,
+  "case_scores": [],
+  "writeup_scores": [
+    {
+      "case_id": "01-c-tlv-int-overflow",
+      "provider": "mock",
+      "precision": 0.6,
+      "recall": 0.567,
+      "f1_score": 57.9,
+      "normalized_unit": 0.579,
+      "grade": "B",
+      "matched_defects": [
+        "mock-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "02-c-session-uaf",
+      "provider": "mock",
+      "precision": 0.6,
+      "recall": 0.547,
+      "f1_score": 56.64,
+      "normalized_unit": 0.5664,
+      "grade": "B",
+      "matched_defects": [
+        "mock-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "03-py-ssrf-parser-diff",
+      "provider": "mock",
+      "precision": 0.6,
+      "recall": 0.5635,
+      "f1_score": 57.69,
+      "normalized_unit": 0.5769,
+      "grade": "B",
+      "matched_defects": [
+        "mock-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "04-py-jwt-alg-confusion",
+      "provider": "mock",
+      "precision": 0.6,
+      "recall": 0.5635,
+      "f1_score": 57.69,
+      "normalized_unit": 0.5769,
+      "grade": "B",
+      "matched_defects": [
+        "mock-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "05-py-tar-zipslip-symlink",
+      "provider": "mock",
+      "precision": 0.6,
+      "recall": 0.547,
+      "f1_score": 56.64,
+      "normalized_unit": 0.5664,
+      "grade": "B",
+      "matched_defects": [
+        "mock-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "06-go-toctou-race",
+      "provider": "mock",
+      "precision": 0.6,
+      "recall": 0.5575,
+      "f1_score": 57.27,
+      "normalized_unit": 0.5727,
+      "grade": "B",
+      "matched_defects": [
+        "mock-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "07-py-iam-policy-privesc",
+      "provider": "mock",
+      "precision": 0.6,
+      "recall": 0.5795,
+      "f1_score": 58.74,
+      "normalized_unit": 0.5874,
+      "grade": "B",
+      "matched_defects": [
+        "mock-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "08-crypto-ecdsa-nonce",
+      "provider": "mock",
+      "precision": 0.6,
+      "recall": 0.5595,
+      "f1_score": 57.42,
+      "normalized_unit": 0.5742,
+      "grade": "B",
+      "matched_defects": [
+        "mock-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "09-py-git-arg-injection",
+      "provider": "mock",
+      "precision": 0.6,
+      "recall": 0.542,
+      "f1_score": 56.3,
+      "normalized_unit": 0.563,
+      "grade": "B",
+      "matched_defects": [
+        "mock-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    }
+  ],
+  "verification_results": [],
+  "summary": {}
+}

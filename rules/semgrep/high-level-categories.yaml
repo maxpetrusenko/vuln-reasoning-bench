@@ -1,0 +1,49 @@
+rules:
+  - id: memory-concurrency
+    languages:
+      - c
+      - go
+    severity: WARNING
+    message: >
+      Verify overflow-safe size arithmetic, object lifetime reference tracking,
+      and single-lock critical sections across shared state transitions.
+    metadata:
+      category: memory-concurrency
+      parent_cwe: CWE-190 / CWE-416 / CWE-362
+      mode: defensive-conceptual
+    pattern-either:
+      - pattern: malloc($SIZE)
+      - pattern: free($PTR)
+      - pattern: runtime.Gosched()
+
+  - id: access-boundary
+    languages:
+      - python
+    severity: WARNING
+    message: >
+      Verify canonical path containment, outbound IP/redirect validation,
+      and effective authorization boundaries including explicit deny rules.
+    metadata:
+      category: access-boundary
+      parent_cwe: CWE-22 / CWE-918 / CWE-863
+      mode: defensive-conceptual
+    pattern-either:
+      - pattern: os.path.join(...)
+      - pattern: urllib.parse.urlsplit(...)
+      - pattern: stmt.get("Effect")
+
+  - id: crypto-input-hygiene
+    languages:
+      - python
+    severity: WARNING
+    message: >
+      Verify pinned asymmetric signature algorithms, per-message RFC 6979
+      or CSPRNG nonces, and strict command argument isolation.
+    metadata:
+      category: crypto-input-hygiene
+      parent_cwe: CWE-347 / CWE-323 / CWE-88
+      mode: defensive-conceptual
+    pattern-either:
+      - pattern: sign_with_k(...)
+      - pattern: subprocess.run(...)
+      - pattern: header.get("alg")

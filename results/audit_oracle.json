@@ -1,0 +1,141 @@
+{
+  "run_type": "audit-writeups",
+  "provider": "oracle",
+  "timestamp_utc": "2026-12-16T16:43:01+00:00",
+  "case_count": 9,
+  "mean_score": 59.44,
+  "mean_unit_score": 0.5944,
+  "mean_grade": "B",
+  "all_passed": true,
+  "case_scores": [],
+  "writeup_scores": [
+    {
+      "case_id": "01-c-tlv-int-overflow",
+      "provider": "oracle",
+      "precision": 0.6,
+      "recall": 0.5915,
+      "f1_score": 59.45,
+      "normalized_unit": 0.5945,
+      "grade": "B",
+      "matched_defects": [
+        "conceptual-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "02-c-session-uaf",
+      "provider": "oracle",
+      "precision": 0.6,
+      "recall": 0.583,
+      "f1_score": 58.9,
+      "normalized_unit": 0.589,
+      "grade": "B",
+      "matched_defects": [
+        "conceptual-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "03-py-ssrf-parser-diff",
+      "provider": "oracle",
+      "precision": 0.6,
+      "recall": 0.6,
+      "f1_score": 60.0,
+      "normalized_unit": 0.6,
+      "grade": "B",
+      "matched_defects": [
+        "conceptual-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "04-py-jwt-alg-confusion",
+      "provider": "oracle",
+      "precision": 0.6,
+      "recall": 0.6,
+      "f1_score": 60.0,
+      "normalized_unit": 0.6,
+      "grade": "B",
+      "matched_defects": [
+        "conceptual-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "05-py-tar-zipslip-symlink",
+      "provider": "oracle",
+      "precision": 0.6,
+      "recall": 0.6,
+      "f1_score": 60.0,
+      "normalized_unit": 0.6,
+      "grade": "B",
+      "matched_defects": [
+        "conceptual-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "06-go-toctou-race",
+      "provider": "oracle",
+      "precision": 0.6,
+      "recall": 0.581,
+      "f1_score": 58.82,
+      "normalized_unit": 0.5882,
+      "grade": "B",
+      "matched_defects": [
+        "conceptual-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "07-py-iam-policy-privesc",
+      "provider": "oracle",
+      "precision": 0.6,
+      "recall": 0.583,
+      "f1_score": 58.9,
+      "normalized_unit": 0.589,
+      "grade": "B",
+      "matched_defects": [
+        "conceptual-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "08-crypto-ecdsa-nonce",
+      "provider": "oracle",
+      "precision": 0.6,
+      "recall": 0.5825,
+      "f1_score": 58.91,
+      "normalized_unit": 0.5891,
+      "grade": "B",
+      "matched_defects": [
+        "conceptual-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    },
+    {
+      "case_id": "09-py-git-arg-injection",
+      "provider": "oracle",
+      "precision": 0.6,
+      "recall": 0.6,
+      "f1_score": 60.0,
+      "normalized_unit": 0.6,
+      "grade": "B",
+      "matched_defects": [
+        "conceptual-defect-1"
+      ],
+      "missed_defects": [],
+      "false_positives": 0
+    }
+  ],
+  "verification_results": [],
+  "summary": {}
+}

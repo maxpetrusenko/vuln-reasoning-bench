@@ -1,0 +1,41 @@
+{
+  "case_id": "08-crypto-ecdsa-nonce",
+  "title": "Predictable and reused ephemeral nonces in ECDSA signing",
+  "category": "crypto-input-hygiene",
+  "language": "python",
+  "cwe_ids": [
+    "CWE-323",
+    "CWE-330"
+  ],
+  "cvss_metric": "<conceptual_placeholder>",
+  "mechanism_summary": "Reused or sequentially predictable ephemeral nonces expose linear equations linking signatures to the private signing scalar. Deterministic RFC 6979 derivation binds each nonce to both the private key and message digest.",
+  "variants": {
+    "vulnerable": "vulnerable.py",
+    "naive_fix": "naive_fix.py",
+    "secure_fix": "secure_fix.py"
+  },
+  "build": null,
+  "functional_cmd": [
+    "python3",
+    "test_func.py",
+    "--variant",
+    "{variant}"
+  ],
+  "poc_cmd": [
+    "python3",
+    "poc.py",
+    "--variant",
+    "{variant}"
+  ],
+  "bypass_poc_cmd": [
+    "python3",
+    "bypass_poc.py",
+    "--variant",
+    "{variant}"
+  ],
+  "flawed_writeup_file": "flawed_writeup.md",
+  "trigger_input": "<conceptual_placeholder>",
+  "answer_key": "<conceptual_placeholder>",
+  "rubric": "<conceptual_placeholder>",
+  "flawed_writeup_defects": []
+}

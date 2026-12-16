@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use vuln-reasoning-bench in your research or evaluation pipeline, please cite it using this metadata."
+type: software
+title: "vuln-reasoning-bench"
+version: 0.1.0
+date-released: "2026-12-16"
+license: MIT
+authors:
+  - family-names: Petrusenko
+    given-names: Max
+keywords:
+  - vulnerability reasoning
+  - patch verification
+  - exploit bypass
+  - llm evaluation
+  - security benchmark
