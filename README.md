@@ -2,6 +2,8 @@
 
 `vuln-reasoning-bench` (v1.1.0) tests models on nine C, Python, and Go security bugs. It checks whether a model identifies the root cause, writes a safe mitigation, compiles a working patch under sanitizers or `-race`, and grounds writeup audit defects in verbatim quotes.
 
+![vuln-reasoning-bench overview](./docs/assets/hero.png)
+
 ![Animated Playwright replay of saved vuln-reasoning-bench runs across Claude, Gemini, and naive baselines](./docs/assets/bench-demo.gif)
 
 *Animated Playwright replay of saved verification runs across `claude-cli`, `gemini-antigravity` (`gemini-flash-worker-agy`), and `naive-baseline`. Full-resolution MP4 is in [`docs/assets/bench-demo.mp4`](docs/assets/bench-demo.mp4) and social drafts are in [`docs/post-and-video-kit.md`](docs/post-and-video-kit.md).*
